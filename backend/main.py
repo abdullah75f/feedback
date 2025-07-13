@@ -1,32 +1,53 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
+from sqlmodel import SQLModel
+from contextlib import asynccontextmanager
+from app.db.database import engine
+from app.models.user import User  # Import User to register with metadata
+from app.api.api import api_router
 
+async def create_db_and_tables():
+    """Create database and tables"""
+    async with engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
 
-# Create FastAPI app
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    await create_db_and_tables()
+    print("Connected to database and created tables")
+    
+    yield
+    
+    # Shutdown
+    print("Disconnected from database")
+
 app = FastAPI(
     title="Feedback - Song Identification API",
     description="API for song identification and performance monitoring",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],  # React dev server
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Include API router
+app.include_router(api_router, prefix="/api/v1")
+
 @app.get("/")
 async def root():
     return {"message": "Feedback API is running!"}
 
-@app.get("/api/test")
-async def test_endpoint():
-    return {"message": "API is working correctly!"}
+
 
 if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000) 
+    import asyncio
+    asyncio.run(create_db_and_tables())
+

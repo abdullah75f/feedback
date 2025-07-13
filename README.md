@@ -7,10 +7,10 @@ A song identification and performance monitoring application with React frontend
 ### Backend
 ```bash
 cd backend
-pip install -r requirements.txt
-python3 -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate
-python3 main.py
+pip install -r requirements.txt
+python3.12 -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 Server runs on http://localhost:8000
 
