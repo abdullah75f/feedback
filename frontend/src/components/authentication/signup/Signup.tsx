@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../../../assets/Round Logo.png';
 import BasicFields from './BasicFields';
 import ArtistFields from './ArtistFields';
+import { signupUser } from '../../../api/api';
 
 const collectionSocieties = [
   'ASCAP', 'APRA', 'TONO', 'PRS', 'SACEM', 'GEMA',
@@ -73,35 +74,21 @@ export default function Signup() {
     }
 
     // Prepare payload for backend
-    const payload = isArtist ? {
+    const payload = {
       username: formData.username,
       email: formData.email,
       password: formData.password,
       dob: formData.dob,
       address: formData.address,
       phone_number: formData.phone_number,
-      ipi_number: formData.ipiNumber,
-      collection_society: formData.collectionSociety,
-      artist_band_name: formData.artistBandName
-    } : {
-      username: formData.username,
-      email: formData.email,
-      password: formData.password,
-      dob: formData.dob,
-      address: formData.address,
-      phone_number: formData.phone_number
+      ipi_number: isArtist ? formData.ipiNumber : undefined,
+      collection_society: isArtist ? formData.collectionSociety : undefined,
+      artist_band_name: isArtist ? formData.artistBandName : undefined
     };
 
     try {
-      const response = await fetch('http://localhost:8000/api/v1/users/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      
-      const data = await response.json();
-      
-      if (!response.ok) {
+      const { ok, data } = await signupUser(payload);
+      if (!ok) {
         if (data?.detail?.errors) {
           setErrors(data.detail.errors);
         } else if (data?.detail) {
@@ -111,7 +98,6 @@ export default function Signup() {
         }
       } else {
         setSuccess(true);
-        // Clear form data
         setFormData({
           username: '',
           dob: '',
@@ -124,8 +110,6 @@ export default function Signup() {
           password: '',
           confirmPassword: ''
         });
-        
-        // Navigate to signin after successful signup
         setTimeout(() => {
           navigate('/signin');
         }, 1500);

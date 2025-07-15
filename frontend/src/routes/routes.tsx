@@ -5,6 +5,7 @@ import LandingDemo from '../components/LandingDemo';
 import SignIn from '../components/authentication/SignIn';
 import ResetPassword from '../components/authentication/ResetPassword';
 import VerifyCode from '../components/authentication/VerifyCode';
+import NewPassword from '../components/authentication/NewPassword';
 
 export default function AppRoutes() {
   return (
@@ -15,6 +16,7 @@ export default function AppRoutes() {
       <Route path="/signin" element={<SignIn />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-code" element={<VerifyCode />} />
+      <Route path="/new-password" element={<NewPassword />} />
     </Routes>
   );
 } 

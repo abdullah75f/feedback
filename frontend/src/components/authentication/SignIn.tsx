@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import logo from '../../assets/Round Logo.png';
+import { loginUser } from '../../api/api';
 
 export default function SignIn() {
   const [showPassword, setShowPassword] = useState(false);
@@ -16,15 +17,29 @@ export default function SignIn() {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors([]);
     setLoading(true);
-    // TODO: Add backend logic
-    setTimeout(() => {
+    try {
+      const { ok, data } = await loginUser(formData.username, formData.password);
+      if (!ok) {
+        if (data?.detail) {
+          setErrors([typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)]);
+        } else {
+          setErrors(['Login failed. Please try again.']);
+        }
+      } else {
+        localStorage.setItem('access_token', data.access_token);
+        setErrors([]);
+        alert('Login successful!');
+        // window.location.href = '/dashboard';
+      }
+    } catch (err) {
+      setErrors(['Network error. Please check if the backend server is running.']);
+    } finally {
       setLoading(false);
-      setErrors(['This is a demo. Backend not connected.']);
-    }, 1000);
+    }
   };
 
   return (
