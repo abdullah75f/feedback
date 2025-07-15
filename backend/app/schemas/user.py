@@ -5,15 +5,17 @@ from app.models.user import CollectionSociety, VerificationStatus
 from app.core.security import validate_password_strength
 
 class UserSignup(BaseModel):
-    username: str = Field(..., min_length=3, max_length=50)
-    dob: str = Field(..., max_length=10)  
-    address: str = Field(..., min_length=1, max_length=255)
-    ipi_number: Optional[str] = Field(None, max_length=11)
-    collection_society: CollectionSociety = Field(default=CollectionSociety.NA)
-    artist_band_name: Optional[str] = Field(None, max_length=100)
-    email: EmailStr = Field(..., max_length=255)
-    phone_number: Optional[str] = Field(None, max_length=20)
-    password: str = Field(..., min_length=8, max_length=255)
+    username: str = Field(..., min_length=3, max_length=50, description="Username (required)")
+    email: EmailStr = Field(..., max_length=255, description="Email address (required)")
+    password: str = Field(..., min_length=8, max_length=255, description="Password (required)")
+    dob: str = Field(..., max_length=10, description="Date of birth in YYYY-MM-DD format (required)")
+    address: str = Field(..., min_length=1, max_length=255, description="Address (required)")
+    phone_number: str = Field(..., max_length=20, description="Phone number (required)")
+    
+    # Optional fields
+    ipi_number: str | None = Field(None, max_length=11, description="IPI number (optional)")
+    collection_society: CollectionSociety | None = Field(None, description="Collection society (optional)")
+    artist_band_name: str | None = Field(None, max_length=100, description="Artist/band name (optional)")
     
     @field_validator('password')
     @classmethod
@@ -24,15 +26,19 @@ class UserSignup(BaseModel):
         return v
 
 class UserResponse(BaseModel):
-    id: str
-    username: str
-    dob: str
-    address: str
-    ipi_number: Optional[str]
-    collection_society: CollectionSociety
-    artist_band_name: Optional[str]
-    email: str
-    phone_number: Optional[str]
-    verified: VerificationStatus
-    created_at: datetime
-    # Password is intentionally excluded for security 
+    # Required fields (always present)
+    id: str = Field(description="User ID")
+    username: str = Field(description="Username")
+    email: str = Field(description="Email address")
+    dob: str = Field(description="Date of birth")
+    address: str = Field(description="Address")
+    phone_number: str = Field(description="Phone number")
+    verified: VerificationStatus = Field(description="Verification status")
+    created_at: datetime = Field(description="Account creation timestamp")
+    
+    # Optional fields (can be None)
+    ipi_number: str | None = Field(None, description="IPI number (optional)")
+    collection_society: CollectionSociety | None = Field(None, description="Collection society (optional)")
+    artist_band_name: str | None = Field(None, description="Artist/band name (optional)")
+    
+    # Password is intentionally excluded for security

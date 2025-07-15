@@ -3,6 +3,7 @@ from typing import Optional
 from datetime import datetime, timezone
 import enum
 import uuid
+from datetime import timedelta
 
 class CollectionSociety(enum.Enum):
     ASCAP = "ASCAP"
@@ -34,10 +35,16 @@ class User(SQLModel, table=True):
     dob: str = Field(max_length=10)  
     address: str = Field(max_length=255)
     ipi_number: str | None = Field(max_length=11, default=None) 
-    collection_society: CollectionSociety = Field(default=CollectionSociety.NA)
+    collection_society: CollectionSociety | None = Field(default=CollectionSociety.NA)
     artist_band_name: str | None = Field(default=None, max_length=100)
     email: str = Field(max_length=255, unique=True, index=True)
-    phone_number: str | None = Field(max_length=20, default=None)
+    phone_number: str = Field(max_length=20)
     password: str = Field(max_length=255)  # Hashed password
     verified: VerificationStatus = Field(default=VerificationStatus.PENDING)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    
+    # Authentication fields
+    failed_login_attempts: int = Field(default=0)
+    last_failed_login: Optional[datetime] = Field(default=None)
+    account_locked_until: Optional[datetime] = Field(default=None)
+    is_active: bool = Field(default=True)
