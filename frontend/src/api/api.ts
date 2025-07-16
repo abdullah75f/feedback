@@ -1,7 +1,10 @@
+// API Configuration
+const API_BASE_URL = 'http://192.168.1.4:8000';
+
 // API utility for authentication endpoints
 
 export async function signupUser(data: any) {
-  const response = await fetch('http://localhost:8000/api/v1/users/signup', {
+  const response = await fetch(`${API_BASE_URL}/api/v1/users/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -11,7 +14,7 @@ export async function signupUser(data: any) {
 }
 
 export async function loginUser(username: string, password: string) {
-  const response = await fetch('http://localhost:8000/api/v1/auth/login', {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -22,7 +25,7 @@ export async function loginUser(username: string, password: string) {
 
 // Request password reset (send email)
 export async function requestPasswordReset(email: string) {
-  const response = await fetch('http://localhost:8000/api/v1/auth/forgot-password', {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -33,7 +36,7 @@ export async function requestPasswordReset(email: string) {
 
 // Reset password with token and new password
 export async function resetPassword(token: string, newPassword: string) {
-  const response = await fetch('http://localhost:8000/api/v1/auth/reset-password', {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, new_password: newPassword }),

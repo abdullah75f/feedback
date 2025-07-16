@@ -6,9 +6,22 @@ import ArtistFields from './ArtistFields';
 import { signupUser } from '../../../api/api';
 
 const collectionSocieties = [
-  'ASCAP', 'APRA', 'TONO', 'PRS', 'SACEM', 'GEMA',
-  'BMI', 'SESAC', 'N/A', 'BUMA', 'SABAM', 'KODA',
-  'TEOSTO', 'STIM', 'AKM', 'ZAIK'
+  { value: 'ASCAP', label: 'ASCAP' },
+  { value: 'APRA', label: 'APRA' },
+  { value: 'TONO', label: 'TONO' },
+  { value: 'PRS', label: 'PRS' },
+  { value: 'SACEM', label: 'SACEM' },
+  { value: 'GEMA', label: 'GEMA' },
+  { value: 'BMI', label: 'BMI' },
+  { value: 'SESAC', label: 'SESAC' },
+  { value: 'NA', label: 'N/A' },
+  { value: 'BUMA', label: 'BUMA' },
+  { value: 'SABAM', label: 'SABAM' },
+  { value: 'KODA', label: 'KODA' },
+  { value: 'TEOSTO', label: 'TEOSTO' },
+  { value: 'STIM', label: 'STIM' },
+  { value: 'AKM', label: 'AKM' },
+  { value: 'ZAIK', label: 'ZAIK' }
 ];
 
 export default function Signup() {
@@ -53,6 +66,30 @@ export default function Signup() {
       return;
     }
 
+    // Validate password strength on frontend
+    const passwordErrors = [];
+    if (formData.password.length < 8) {
+      passwordErrors.push('Password must be at least 8 characters long');
+    }
+    if (!/[A-Z]/.test(formData.password)) {
+      passwordErrors.push('Password must contain at least one uppercase letter');
+    }
+    if (!/[a-z]/.test(formData.password)) {
+      passwordErrors.push('Password must contain at least one lowercase letter');
+    }
+    if (!/\d/.test(formData.password)) {
+      passwordErrors.push('Password must contain at least one number');
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(formData.password)) {
+      passwordErrors.push('Password must contain at least one special character (!@#$%^&*(),.?":{}|<>)');
+    }
+    
+    if (passwordErrors.length > 0) {
+      setErrors(passwordErrors);
+      setLoading(false);
+      return;
+    }
+
     // Validate required fields
     const requiredFields = [
       'username',
@@ -92,7 +129,17 @@ export default function Signup() {
         if (data?.detail?.errors) {
           setErrors(data.detail.errors);
         } else if (data?.detail) {
-          setErrors([data.detail]);
+          // Handle Pydantic validation errors
+          if (Array.isArray(data.detail)) {
+            const errorMessages = data.detail.map((error: any) => 
+              `${error.loc?.join('.') || 'Field'}: ${error.msg}`
+            );
+            setErrors(errorMessages);
+          } else if (typeof data.detail === 'string') {
+            setErrors([data.detail]);
+          } else {
+            setErrors(['Unknown error occurred']);
+          }
         } else {
           setErrors(['Unknown error occurred']);
         }
@@ -236,6 +283,29 @@ export default function Signup() {
                 )}
               </button>
             </div>
+            
+            {/* Password Requirements */}
+            {formData.password && (
+              <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                <div className="space-y-1">
+                  <div className={formData.password.length >= 8 ? 'text-green-600' : 'text-red-500'}>
+                    {formData.password.length >= 8 ? '✓' : '✗'} At least 8 characters
+                  </div>
+                  <div className={/[A-Z]/.test(formData.password) ? 'text-green-600' : 'text-red-500'}>
+                    {/[A-Z]/.test(formData.password) ? '✓' : '✗'} One uppercase letter
+                  </div>
+                  <div className={/[a-z]/.test(formData.password) ? 'text-green-600' : 'text-red-500'}>
+                    {/[a-z]/.test(formData.password) ? '✓' : '✗'} One lowercase letter
+                  </div>
+                  <div className={/\d/.test(formData.password) ? 'text-green-600' : 'text-red-500'}>
+                    {/\d/.test(formData.password) ? '✓' : '✗'} One number
+                  </div>
+                  <div className={/[!@#$%^&*(),.?":{}|<>]/.test(formData.password) ? 'text-green-600' : 'text-red-500'}>
+                    {/[!@#$%^&*(),.?":{}|<>]/.test(formData.password) ? '✓' : '✗'} One special character
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
@@ -284,6 +354,15 @@ export default function Signup() {
                 )}
               </button>
             </div>
+            
+            {/* Password Match Indicator */}
+            {formData.confirmPassword && (
+              <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                <div className={formData.password === formData.confirmPassword ? 'text-green-600' : 'text-red-500'}>
+                  {formData.password === formData.confirmPassword ? '✓' : '✗'} Passwords match
+                </div>
+              </div>
+            )}
           </div>
 
           <button
