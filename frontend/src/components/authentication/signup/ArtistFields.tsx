@@ -3,7 +3,7 @@ import React from 'react';
 interface ArtistFieldsProps {
   formData: any;
   handleInputChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
-  collectionSocieties: string[];
+  collectionSocieties: { value: string; label: string; }[];
 }
 
 const ArtistFields: React.FC<ArtistFieldsProps> = ({ 
@@ -36,7 +36,7 @@ const ArtistFields: React.FC<ArtistFieldsProps> = ({
       >
         <option value="">Select a society</option>
         {collectionSocieties.map(society => (
-          <option key={society} value={society}>{society}</option>
+          <option key={society.value} value={society.value}>{society.label}</option>
         ))}
       </select>
     </div>

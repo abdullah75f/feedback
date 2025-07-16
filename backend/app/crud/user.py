@@ -44,7 +44,7 @@ async def get_user_by_id(session: AsyncSession, user_id: str) -> Optional[User]:
 async def get_all_users(session: AsyncSession) -> list[User]:
     """Get all users"""
     result = await session.exec(select(User))
-    return list(result.all())
+    return list(result.all()) 
 
 # Authentication Functions
 async def authenticate_user(session: AsyncSession, username: str, password: str) -> Optional[User]:
