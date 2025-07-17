@@ -23,7 +23,7 @@ export async function loginUser(username: string, password: string) {
   return { ok: response.ok, data: result };
 }
 
-// Request password reset (send email)
+// Request password reset (send verification code)
 export async function requestPasswordReset(email: string) {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
     method: 'POST',
@@ -34,12 +34,16 @@ export async function requestPasswordReset(email: string) {
   return { ok: response.ok, data: result };
 }
 
-// Reset password with token and new password
-export async function resetPassword(token: string, newPassword: string) {
+// Reset password with email, code, and new password
+export async function resetPassword(email: string, code: string, newPassword: string) {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, new_password: newPassword }),
+    body: JSON.stringify({ 
+      email, 
+      code, 
+      new_password: newPassword 
+    }),
   });
   const result = await response.json();
   return { ok: response.ok, data: result };

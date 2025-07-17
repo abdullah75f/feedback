@@ -8,7 +8,6 @@ import LandingDemo from '../components/LandingDemo';
 import SignIn from '../components/authentication/SignIn';
 import ResetPassword from '../components/authentication/ResetPassword';
 import VerifyCode from '../components/authentication/VerifyCode';
-import NewPassword from '../components/authentication/NewPassword';
 import GoogleCallback from '../components/authentication/GoogleCallback';
 import Dashboard from '../components/dashboard/Dashboard';
 
@@ -22,7 +21,6 @@ export default function AppRoutes() {
         <Route path="/signin" element={<PageTransition><SignIn /></PageTransition>} />
         <Route path="/create-account" element={<PageTransition><Signup /></PageTransition>} />
         <Route path="/reset-password" element={<PageTransition><ResetPassword /></PageTransition>} />
-        <Route path="/new-password" element={<PageTransition><NewPassword /></PageTransition>} />
         <Route path="/verify-code" element={<PageTransition><VerifyCode /></PageTransition>} />
         <Route path="/dashboard" element={<PageTransition><AuthGuard><Dashboard /></AuthGuard></PageTransition>} />
         <Route path="/auth/google/callback" element={<GoogleCallback />} />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
+import { requestPasswordReset } from '../../api/api';
 
 export default function ResetPassword() {
   const [email, setEmail] = useState('');
@@ -16,23 +17,23 @@ export default function ResetPassword() {
     setLoading(true);
 
     try {
-      // TODO: Add backend API call
-      // const response = await fetch('http://localhost:8000/api/v1/auth/reset-password', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({ email }),
-      // });
+      const { ok, data } = await requestPasswordReset(email);
       
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      setSuccess(true);
-      // Navigate to verification code page after a short delay
-      setTimeout(() => {
-        navigate('/verify-code', { state: { email } });
-      }, 1500);
+      if (!ok) {
+        if (data?.detail) {
+          setErrors([typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)]);
+        } else {
+          setErrors(['Failed to send verification code. Please try again.']);
+        }
+      } else {
+        setSuccess(true);
+        // Navigate to verification code page after a short delay
+        setTimeout(() => {
+          navigate('/verify-code', { state: { email } });
+        }, 1500);
+      }
     } catch (err) {
-      setErrors(['Failed to send verification code. Please try again.']);
+      setErrors(['Network error. Please try again.']);
     } finally {
       setLoading(false);
     }
