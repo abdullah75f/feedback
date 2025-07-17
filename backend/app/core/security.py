@@ -55,7 +55,7 @@ def validate_password_strength(password: str) -> Tuple[bool, str]:
     if password.lower() in common_passwords:
         return False, "Password is too common, please choose a stronger password"
     
-    return True, "Password is strong"
+    return True, "Password is strong" 
 
 
 # JWT Token Functions

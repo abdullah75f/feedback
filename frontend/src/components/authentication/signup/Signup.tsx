@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../../../assets/Round Logo.png';
 import BasicFields from './BasicFields';
 import ArtistFields from './ArtistFields';
-import { signupUser } from '../../../api/api';
+import { signupUser, getGoogleAuthUrl, googleAuthCallback } from '../../../api/api';
 
 const collectionSocieties = [
   { value: 'ASCAP', label: 'ASCAP' },
@@ -51,6 +51,27 @@ export default function Signup() {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleGoogleAuth = async () => {
+    try {
+      setErrors([]);
+      setLoading(true);
+      
+      // Get Google OAuth URL from backend
+      const { ok, data } = await getGoogleAuthUrl();
+      if (!ok) {
+        setErrors(['Failed to get Google authentication URL']);
+        return;
+      }
+      
+      // Redirect to Google OAuth
+      window.location.href = data.auth_url;
+    } catch (err) {
+      setErrors(['Failed to start Google authentication']);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -185,9 +206,14 @@ export default function Signup() {
         <h3 className="text-lg font-bold mb-3 text-left">Sign Up</h3>
         
         {/* Google Button */}
-        <button className="w-full flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 mb-3 font-medium hover:bg-gray-50 transition-colors text-sm">
+        <button 
+          type="button"
+          onClick={handleGoogleAuth}
+          disabled={loading}
+          className="w-full flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 mb-3 font-medium hover:bg-gray-50 transition-colors text-sm disabled:opacity-50"
+        >
           <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-4 h-4" />
-          Continue with Google
+          {loading ? 'Connecting...' : 'Continue with Google'}
         </button>
         
         {/* Divider */}

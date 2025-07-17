@@ -19,5 +19,6 @@ Server runs on http://localhost:8000
 cd frontend
 npm install
 npm run dev
+npm run dev -- --host
 ```
 App runs on http://localhost:5173

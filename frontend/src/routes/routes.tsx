@@ -6,6 +6,7 @@ import SignIn from '../components/authentication/SignIn';
 import ResetPassword from '../components/authentication/ResetPassword';
 import VerifyCode from '../components/authentication/VerifyCode';
 import NewPassword from '../components/authentication/NewPassword';
+import GoogleCallback from '../components/authentication/GoogleCallback';
 
 export default function AppRoutes() {
   return (
@@ -17,6 +18,7 @@ export default function AppRoutes() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-code" element={<VerifyCode />} />
       <Route path="/new-password" element={<NewPassword />} />
+      <Route path="/auth/google/callback" element={<GoogleCallback />} />
     </Routes>
   );
 } 

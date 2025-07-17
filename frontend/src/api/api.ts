@@ -1,5 +1,5 @@
 // API Configuration
-const API_BASE_URL = 'http://192.168.1.4:8000';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ;
 
 // API utility for authentication endpoints
 
@@ -40,6 +40,23 @@ export async function resetPassword(token: string, newPassword: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+// Google OAuth functions
+export async function getGoogleAuthUrl() {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/google/url`);
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function googleAuthCallback(code: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/google/callback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
   });
   const result = await response.json();
   return { ok: response.ok, data: result };
