@@ -21,20 +21,22 @@ conf = ConnectionConfig(
 
 fastmail = FastMail(conf)
 
-async def send_password_reset_email(email: str, username: str, reset_token: str, frontend_url: str = "http://localhost:5173") -> bool:
+async def send_password_reset_email(email: str, username: str, reset_code: str, frontend_url: Optional[str] = None) -> bool:
     """
     Send password reset email to user
     Args:
         email: User's email address
         username: User's username
-        reset_token: Password reset token
-        frontend_url: Frontend URL for reset link
+        reset_code: 6-digit verification code
+        frontend_url: Frontend URL for reset link (optional, uses settings if not provided)
     Returns:
         True if email sent successfully, False otherwise
     """
     try:
-        reset_link = f"{frontend_url}/reset-password?token={reset_token}"
-        
+        # Use provided frontend_url or default from settings
+        if frontend_url is None:
+            frontend_url = settings.FRONTEND_URL
+            
         message = MessageSchema(
             subject="Password Reset Request - Feedback App",
             recipients=[email],
@@ -45,9 +47,9 @@ async def send_password_reset_email(email: str, username: str, reset_token: str,
                     <h2>Password Reset Request</h2>
                     <p>Hello {username},</p>
                     <p>You have requested to reset your password for your Feedback account.</p>
-                    <p>Click the link below to reset your password:</p>
-                    <p><a href="{reset_link}">Reset Password</a></p>
-                    <p>This link will expire in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes.</p>
+                    <p>Your verification code is: <strong>{reset_code}</strong></p>
+                    <p>Enter this code in the app to reset your password.</p>
+                    <p>This code will expire in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes.</p>
                     <p>If you didn't request this password reset, please ignore this email.</p>
                     <p>Best regards,<br>The Feedback Team</p>
                 </body>

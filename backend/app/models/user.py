@@ -48,3 +48,7 @@ class User(SQLModel, table=True):
     last_failed_login: Optional[datetime] = Field(default=None)
     account_locked_until: Optional[datetime] = Field(default=None)
     is_active: bool = Field(default=True)
+    
+    # Password reset fields
+    reset_code: Optional[str] = Field(default=None, max_length=6)
+    reset_code_expires: Optional[datetime] = Field(default=None)

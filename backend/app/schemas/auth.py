@@ -17,12 +17,14 @@ class TokenData(BaseModel):
     username: Optional[str] = None
 
 class PasswordResetRequest(BaseModel):
-    email: str = Field(..., description="Email address to send reset link")
+    # No fields needed - token will be extracted from Authorization header
+    pass
 
 class PasswordReset(BaseModel):
-    token: str = Field(..., description="Reset token from email")
+    email: str = Field(..., description="Email address")
+    code: str = Field(..., min_length=6, max_length=6, description="6-digit verification code")
     new_password: str = Field(..., min_length=8, max_length=255)
 
 class PasswordResetConfirm(BaseModel):
-    token: str = Field(..., description="Reset token from email")
+    code: str = Field(..., min_length=6, max_length=6, description="6-digit verification code")
     new_password: str = Field(..., min_length=8, max_length=255) 

@@ -5,19 +5,21 @@ from app.db.database import get_db
 from app.crud.user import (
     authenticate_user, update_failed_login_attempt, reset_failed_login_attempts,
     get_user_by_email_for_reset, update_user_password, get_user_by_username,
-    check_and_reset_expired_lockout, create_user, get_user_by_email
+    check_and_reset_expired_lockout, create_user, get_user_by_email,
+    store_verification_code, verify_reset_code, clear_reset_code, get_user_by_id
 )
-from app.schemas.auth import UserLogin, Token, PasswordResetConfirm
+from app.schemas.auth import UserLogin, Token, PasswordResetConfirm, PasswordResetRequest
 from app.schemas.user import UserSignup
 from app.core.security import (
     create_access_token, generate_password_reset_token, verify_password_reset_token,
-    is_account_locked, validate_password_strength, hash_password
+    is_account_locked, validate_password_strength, hash_password,
+    generate_verification_code, verify_token
 )
 from app.services.email_service import send_password_reset_email
 from app.models.user import User
 from app.crud.dependencies import get_current_user
 from app.core.config import settings
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 import logging
 import httpx
 import json
@@ -86,43 +88,159 @@ async def login(
 
 @router.post("/forgot-password")
 async def forgot_password(
+    request: Request,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db)
 ):
     """
-    Send password reset email to authenticated user
-    - Requires JWT authentication
-    - Generates secure JWT reset token
-    - Sends email with reset link
+    Send password reset email with 6-digit verification code
+    - Extracts JWT token from Authorization header
+    - Generates 6-digit verification code
+    - Sends email with code
     """
     
-
-    reset_token = generate_password_reset_token(current_user.email)
+    # Extract token from Authorization header
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header with Bearer token required"
+        )
     
-
+    token = auth_header.split(" ")[1]
+    
+    # Extract email from JWT token
+    token_data = verify_token(token)
+    if not token_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token"
+        )
+    
+    # Extract user_id from token and get user
+    user_id = token_data.get("user_id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid token format"
+        )
+    
+    user = await get_user_by_id(session, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Generate 6-digit verification code
+    verification_code = generate_verification_code()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
+    # Convert to timezone-naive datetime for database storage
+    expires_at = expires_at.replace(tzinfo=None)
+    
+    # Store verification code in database
+    success = await store_verification_code(session, user.email, verification_code, expires_at)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to store verification code"
+        )
+    
+    # Send email with verification code
     background_tasks.add_task(
         send_password_reset_email,
-        current_user.email,
-        current_user.username,
-        reset_token
+        user.email,
+        user.username,
+        verification_code
     )
     
-    return {"message": "Password reset link has been sent to your email."}
+    return {"message": "Verification code has been sent to your email."}
+
+@router.post("/verify-reset-code")
+async def verify_reset_code_endpoint(
+    request: Request,
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Verify 6-digit reset code
+    - Validates 6-digit verification code
+    - Returns success if code is valid
+    """
+    # Get the email and code from request body
+    body = await request.json()
+    email = body.get("email")
+    code = body.get("code")
+    
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email is required"
+        )
+    
+    if not code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verification code is required"
+        )
+    
+    # Verify the 6-digit code
+    user = await verify_reset_code(session, email, code)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code"
+        )
+    
+    return {"message": "Verification code is valid"}
 
 @router.post("/reset-password")
 async def reset_password(
     reset_data: PasswordResetConfirm,
+    request: Request,
     session: AsyncSession = Depends(get_db)
 ):
     """
-    Reset password using JWT token from email
-    - Validates JWT reset token (cryptographic verification)
+    Reset password using 6-digit verification code
+    - Extracts email from JWT token in Authorization header
+    - Validates 6-digit verification code
     - Validates new password strength
     - Updates user password
     """
     
-
+    # Extract token from Authorization header
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header with Bearer token required"
+        )
+    
+    token = auth_header.split(" ")[1]
+    
+    # Extract email from JWT token
+    token_data = verify_token(token)
+    if not token_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token"
+        )
+    
+    # Extract user_id from token and get user
+    user_id = token_data.get("user_id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid token format"
+        )
+    
+    user = await get_user_by_id(session, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Validate password strength
     is_valid, error_message = validate_password_strength(reset_data.new_password)
     if not is_valid:
         raise HTTPException(
@@ -130,23 +248,17 @@ async def reset_password(
             detail=error_message
         )
 
-    email = verify_password_reset_token(reset_data.token)
-    if not email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token"
-        )
-    
-
-    user = await get_user_by_email_for_reset(session, email)
+    # Verify the 6-digit code
+    user = await verify_reset_code(session, user.email, reset_data.code)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token"
+            detail="Invalid or expired verification code"
         )
     
-
+    # Update password and clear reset code
     await update_user_password(session, user, reset_data.new_password)
+    await clear_reset_code(session, user)
     await reset_failed_login_attempts(session, user)
     
     return {"message": "Password reset successfully. Account lockout cleared."}

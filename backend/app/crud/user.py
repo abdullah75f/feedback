@@ -3,7 +3,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.user import User, VerificationStatus
 from app.schemas.user import UserSignup
 from app.schemas.auth import UserLogin
-from app.core.security import hash_password, verify_password, is_account_locked, calculate_lockout_until
+from app.core.security import hash_password, verify_password, is_account_locked, calculate_lockout_until, is_verification_code_expired
 from typing import Optional
 from datetime import datetime, timezone
 
@@ -141,10 +141,62 @@ async def update_user_password(session: AsyncSession, user: User, new_password: 
         Updated user object
     """
     user.password = hash_password(new_password)
-    session.add(user)
     await session.commit()
     await session.refresh(user)
     return user
+
+async def store_verification_code(session: AsyncSession, email: str, code: str, expires_at: datetime) -> bool:
+    """
+    Store verification code for password reset
+    Args:
+        session: Database session
+        email: User's email
+        code: 6-digit verification code
+        expires_at: Expiration timestamp
+    Returns:
+        True if stored successfully, False if user not found
+    """
+    user = await get_user_by_email(session, email)
+    if not user:
+        return False
+    
+    user.reset_code = code
+    user.reset_code_expires = expires_at
+    await session.commit()
+    return True
+
+async def verify_reset_code(session: AsyncSession, email: str, code: str) -> Optional[User]:
+    """
+    Verify reset code and return user if valid
+    Args:
+        session: Database session
+        email: User's email
+        code: 6-digit verification code
+    Returns:
+        User object if code is valid, None if invalid/expired
+    """
+    user = await get_user_by_email(session, email)
+    if not user:
+        return None
+    
+    # Check if code matches and is not expired
+    if (user.reset_code == code and 
+        user.reset_code_expires and 
+        not is_verification_code_expired(user.reset_code_expires)):
+        return user
+    
+    return None
+
+async def clear_reset_code(session: AsyncSession, user: User) -> None:
+    """
+    Clear reset code after successful password reset
+    Args:
+        session: Database session
+        user: User object
+    """
+    user.reset_code = None
+    user.reset_code_expires = None
+    await session.commit()
 
 async def get_user_by_email_for_reset(session: AsyncSession, email: str) -> Optional[User]:
     """
