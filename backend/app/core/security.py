@@ -131,6 +131,32 @@ def verify_password_reset_token(token: str) -> Optional[str]:
     except JWTError:
         return None
 
+# 6-Digit Verification Code Functions
+def generate_verification_code() -> str:
+    """
+    Generate a random 6-digit verification code
+    Returns:
+        6-digit string code
+    """
+    return str(secrets.randbelow(1000000)).zfill(6)
+
+def is_verification_code_expired(expires_at: datetime) -> bool:
+    """
+    Check if verification code has expired
+    Args:
+        expires_at: Expiration timestamp
+    Returns:
+        True if expired, False if still valid
+    """
+    current_time = datetime.now(timezone.utc)
+    # Convert timezone-naive datetime to timezone-aware for comparison
+    if expires_at.tzinfo is None:
+        expires_at_aware = expires_at.replace(tzinfo=timezone.utc)
+    else:
+        expires_at_aware = expires_at
+    
+    return current_time > expires_at_aware
+
 # Account Lockout Functions
 def is_account_locked(failed_attempts: int, last_failed_login: Optional[datetime], 
                      account_locked_until: Optional[datetime]) -> bool:
