@@ -65,3 +65,101 @@ export async function googleAuthCallback(code: string) {
   const result = await response.json();
   return { ok: response.ok, data: result };
 }
+
+// Song API functions
+export async function uploadSong(
+  file: File,
+  title: string,
+  isrc?: string,
+  commercialRelease: string = 'no'
+) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('title', title);
+  if (isrc) formData.append('isrc', isrc);
+  formData.append('commercial_release', commercialRelease);
+
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/upload`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+    body: formData,
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getSongs(
+  page: number = 1,
+  perPage: number = 20,
+  status?: string,
+  search?: string
+) {
+  const token = localStorage.getItem('access_token');
+  const params = new URLSearchParams({
+    page: page.toString(),
+    per_page: perPage.toString(),
+  });
+  if (status) params.append('status', status);
+  if (search) params.append('search', search);
+
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/?${params}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getSong(songId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/${songId}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function updateSongMetadata(
+  songId: string,
+  metadata: { title?: string; isrc?: string; commercial_release?: string }
+) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/${songId}/metadata`, {
+    method: 'PUT',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(metadata),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function deleteSong(songId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/${songId}`, {
+    method: 'DELETE',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+  return { ok: response.ok };
+}
+
+export async function getUploadStats() {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/stats/summary`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
