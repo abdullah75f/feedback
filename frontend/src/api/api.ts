@@ -71,7 +71,8 @@ export async function uploadSong(
   file: File,
   title: string,
   isrc?: string,
-  commercialRelease: string = 'no'
+  commercialRelease: string = 'no',
+  signal?: AbortSignal
 ) {
   const formData = new FormData();
   formData.append('file', file);
@@ -86,6 +87,7 @@ export async function uploadSong(
       'Authorization': `Bearer ${token}`,
     },
     body: formData,
+    signal
   });
   const result = await response.json();
   return { ok: response.ok, data: result };
