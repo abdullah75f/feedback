@@ -32,6 +32,8 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
     cancelUpload,
     setShowMetadataForm,
     startBatchUpload,
+    handleMetadataSubmitImmediate,
+    handleCancel,
   } = useFileUpload();
 
   const [isUploading, setIsUploading] = useState(false);
@@ -91,47 +93,15 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
     }
   };
 
-  const handleCancel = () => {
-    cancelUpload();
-    setFileMetadata([]);
-    setCurrentFileIndex(0);
-  };
-
   // Show metadata form for individual files
-  if (showMetadataForm && (selectedFile || (isFolder && selectedFiles.length > 0))) {
-    const currentFile = isFolder ? selectedFiles[currentFileIndex] : selectedFile;
-    
+  if (showMetadataForm && selectedFile && !isFolder) {
+    // Show metadata form only after upload completes
     return (
       <div className="bg-gray-50 rounded-lg p-4 md:p-6 max-w-md mx-auto">
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold text-gray-900 text-center">
-            {isFolder ? `Upload Song ${currentFileIndex + 1} of ${selectedFiles.length}` : 'Upload Song'}
-          </h2>
-          <p className="text-sm text-gray-600 mt-2 text-center">
-            {isFolder
-              ? `${currentFile?.webkitRelativePath || currentFile?.name} (${(currentFile!.size / (1024 * 1024)).toFixed(1)} MB)`
-              : `Selected file: ${selectedFile?.name} (${(selectedFile!.size / (1024 * 1024)).toFixed(1)} MB)`}
-          </p>
-          
-          {isFolder && selectedFiles.length > 0 && (
-            <div className="mt-3">
-              <p className="text-xs text-gray-500 text-center mb-2">
-                Progress: {currentFileIndex + 1} of {selectedFiles.length} files
-              </p>
-              <div className="w-full bg-gray-200 rounded-full h-2">
-                <div 
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${((currentFileIndex + 1) / selectedFiles.length) * 100}%` }}
-                ></div>
-              </div>
-            </div>
-          )}
-        </div>
-        
         <SongMetadataForm
-          onSubmit={(data, clearISRC) => handleMetadataSubmit(data, clearISRC)}
-          onCancel={handleCancel}
-          initialTitle={currentFile?.name.replace(/\.[^/.]+$/, '') || ''}
+          onSubmit={(data, clearISRC) => handleMetadataSubmitImmediate(data, clearISRC)}
+          onCancel={() => handleCancel(() => onSongUploaded?.({} as any))}
+          initialTitle={selectedFile?.name.replace(/\.[^/.]+$/, '') || ''}
           isLoading={isUploading}
         />
       </div>
@@ -189,11 +159,24 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
               </div>
               
               {fileState.status === 'uploading' && (
-                <div className="w-full bg-gray-200 rounded-full h-1.5">
+                <div className="w-full bg-gray-200 rounded-full h-1.5 relative">
                   <div 
-                    className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                    className="bg-green-600 h-1.5 rounded-full transition-all duration-300"
                     style={{ width: `${fileState.progress}%` }}
-                  ></div>
+                  >
+                    {/* Show percentage inside the bar if wide enough */}
+                    {fileState.progress > 15 && (
+                      <span className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 text-xs text-white font-semibold select-none">
+                        {fileState.progress}%
+                      </span>
+                    )}
+                  </div>
+                  {/* Show percentage to the right if bar is too small */}
+                  {fileState.progress <= 15 && (
+                    <span className="absolute right-2 top-1/2 transform -translate-y-1/2 text-xs text-green-700 font-semibold select-none">
+                      {fileState.progress}%
+                    </span>
+                  )}
                 </div>
               )}
               

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { uploadSong } from '../../../api/api';
+import { uploadSong, updateSongMetadata, deleteSong } from '../../../api/api';
 import type { FileUploadState, UploadSession, Song } from '../../../types/song';
 
 export const useFileUpload = () => {
@@ -13,6 +13,7 @@ export const useFileUpload = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isFolder, setIsFolder] = useState(false);
+  const [uploadedSongId, setUploadedSongId] = useState<string | null>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -72,17 +73,108 @@ export const useFileUpload = () => {
       setSelectedFile(null);
       setShowMetadataForm(true);
     } else if (audioFiles.length === 1) {
-      // Single file upload
+      // Single file upload: start upload immediately
       setSelectedFile(audioFiles[0]);
       setSelectedFiles([]);
       setIsFolder(false);
-      setShowMetadataForm(true);
+      setShowMetadataForm(false);
+      // Start upload with placeholder title
+      uploadFileImmediate(audioFiles[0]);
     } else {
       // Multiple individual files
       setSelectedFiles(audioFiles);
       setIsFolder(false);
       setSelectedFile(null);
       setShowMetadataForm(true);
+    }
+  };
+
+  const uploadFileImmediate = useCallback(async (file: File) => {
+    try {
+      const fileState: FileUploadState = {
+        file,
+        progress: 0,
+        status: 'uploading'
+      };
+      setUploadSession(prev => ({
+        ...prev,
+        files: [...prev.files, fileState],
+        isUploading: true
+      }));
+      const progressInterval = setInterval(() => {
+        setUploadSession(prev => ({
+          ...prev,
+          files: prev.files.map(f =>
+            f.file === file
+              ? { ...f, progress: Math.min(f.progress + 10, 90) }
+              : f
+          )
+        }));
+      }, 200);
+      // Upload with placeholder title
+      const response = await uploadSong(file, 'Untitled');
+      clearInterval(progressInterval);
+      if (response.ok) {
+        setUploadSession(prev => ({
+          ...prev,
+          files: prev.files.map(f =>
+            f.file === file
+              ? { ...f, status: 'completed', song: response.data, progress: 100 }
+              : f
+          ),
+          isUploading: false
+        }));
+        setUploadedSongId(response.data.id);
+        setSelectedFile(file); // <-- Ensure selectedFile is set so metadata form appears
+        setShowMetadataForm(true);
+      } else {
+        setUploadSession(prev => ({
+          ...prev,
+          files: prev.files.map(f =>
+            f.file === file
+              ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' }
+              : f
+          ),
+          isUploading: false
+        }));
+      }
+    } catch (error) {
+      setUploadSession(prev => ({
+        ...prev,
+        files: prev.files.map(f =>
+          f.file === file
+            ? { ...f, status: 'error', error: error instanceof Error ? error.message : 'Upload failed' }
+            : f
+      ),
+      isUploading: false
+    }));
+    }
+  }, []);
+
+  const handleMetadataSubmitImmediate = async (metadata: { title: string; isrc?: string; commercial_release: string }, clearISRC?: () => void) => {
+    if (!uploadedSongId) return;
+    try {
+      // Clean ISRC: remove hyphens/spaces, uppercase, or undefined
+      const cleanedISRC = metadata.isrc ? metadata.isrc.replace(/[- ]/g, '').toUpperCase() : undefined;
+      // Ensure commercial_release is 'yes' or 'no' (lowercase)
+      const commercialReleaseValue = metadata.commercial_release === 'yes' ? 'yes' : 'no';
+      const response = await updateSongMetadata(uploadedSongId, {
+        title: metadata.title,
+        isrc: cleanedISRC,
+        commercial_release: commercialReleaseValue
+      });
+      if (response.ok) {
+        clearUploadSession();
+        setUploadedSongId(null);
+        setShowMetadataForm(false);
+        if (clearISRC) clearISRC();
+        window.location.reload(); // Refresh the page after successful upload
+      } else {
+        alert('Failed to update song metadata.');
+      }
+    } catch (error) {
+      console.error('Error updating song metadata:', error);
+      alert('Error updating song metadata.');
     }
   };
 
@@ -257,6 +349,7 @@ export const useFileUpload = () => {
     setSelectedFile(null);
     setSelectedFiles([]);
     setIsFolder(false);
+    setUploadedSongId(null);
   }, []);
 
   const cancelUpload = useCallback(() => {
@@ -268,7 +361,33 @@ export const useFileUpload = () => {
     setSelectedFile(null);
     setSelectedFiles([]);
     setIsFolder(false);
+    setUploadedSongId(null);
   }, []);
+
+  const handleCancel = useCallback(async (onSongDeleted?: () => void) => {
+    console.log('Cancelling upload for song ID:', uploadedSongId);
+    if (uploadedSongId) {
+      try {
+        const result = await deleteSong(uploadedSongId);
+        if (!result.ok) {
+          alert('Failed to delete the uploaded song. Please try again.');
+          return;
+        }
+        if (onSongDeleted) onSongDeleted(); // <-- trigger refresh
+        clearUploadSession();
+        setSelectedFile(null);
+        setShowMetadataForm(false);
+      } catch (e) {
+        alert('Failed to delete the uploaded song. Please try again.');
+        return;
+      }
+      setUploadedSongId(null);
+    } else {
+      clearUploadSession();
+      setSelectedFile(null);
+      setShowMetadataForm(false);
+    }
+  }, [uploadedSongId, cancelUpload]);
 
   return {
     isDragOver,
@@ -285,6 +404,9 @@ export const useFileUpload = () => {
     isFolder,
     clearUploadSession,
     cancelUpload,
-    setShowMetadataForm
+    setShowMetadataForm,
+    handleMetadataSubmitImmediate,
+    uploadedSongId,
+    handleCancel
   };
 }; 
