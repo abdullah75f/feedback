@@ -9,6 +9,57 @@ interface SongsListProps {
   refreshTrigger?: number;
 }
 
+// If using TypeScript, extend Song type to include file_path and encrypted_key
+// import { Song as BaseSong } from '../../../types/song';
+// interface Song extends BaseSong { file_path: string; encrypted_key: string; }
+
+// Use browser-compatible base64 and buffer logic
+function base64ToUint8Array(base64: string) {
+  const binary_string = window.atob(base64);
+  const len = binary_string.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary_string.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array) {
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary);
+}
+
+// Replace the old stringToUint8Array with a binary-safe version
+function binaryStringToUint8Array(binary: string) {
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i) & 0xff;
+  }
+  return bytes;
+}
+
+function uint8ToBase64(bytes: Uint8Array) {
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary);
+}
+
+// Helper to convert hex string to Uint8Array
+function hexToUint8Array(hex: string) {
+  if (hex.length % 2 !== 0) throw new Error('Invalid hex string');
+  const arr = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) {
+    arr[i / 2] = parseInt(hex.substr(i, 2), 16);
+  }
+  return arr;
+}
+
 export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, refreshTrigger }) => {
   const [songs, setSongs] = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
@@ -17,6 +68,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalSongs, setTotalSongs] = useState(0);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null); // <-- add this line
 
   const loadSongs = async () => {
     try {
@@ -65,6 +117,64 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     }
   };
 
+  const handlePlay = async (song: Song & { nonce?: string }) => {
+    if (!song.file_path) {
+      alert('No audio file path found for this song.');
+      console.error('Song object missing file_path:', song);
+      return;
+    }
+    if (!song.encrypted_key || !song.nonce) {
+      alert('Missing AES-GCM key or nonce for this song.');
+      console.error('Song object missing encrypted_key or nonce:', song);
+      return;
+    }
+    try {
+      console.log('handlePlay called for song:', song);
+      // 1. Fetch the encrypted file as ArrayBuffer
+      const response = await fetch(song.file_path);
+      const encryptedBuffer = await response.arrayBuffer();
+      console.log('Fetched encrypted data:', encryptedBuffer.byteLength);
+
+      // 2. Extract nonce and ciphertext
+      const nonce = hexToUint8Array(song.nonce);
+      const keyBytes = hexToUint8Array(song.encrypted_key);
+      const ciphertext = new Uint8Array(encryptedBuffer).slice(12); // skip first 12 bytes (nonce)
+      const iv = new Uint8Array(encryptedBuffer).slice(0, 12);
+      // 3. Import the key
+      const cryptoKey = await window.crypto.subtle.importKey(
+        'raw',
+        keyBytes,
+        { name: 'AES-GCM' },
+        false,
+        ['decrypt']
+      );
+      // 4. Decrypt
+      let decryptedBuffer;
+      try {
+        decryptedBuffer = await window.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv },
+          cryptoKey,
+          ciphertext
+        );
+      } catch (decryptionError: any) {
+        console.error('AES-GCM decryption error:', decryptionError);
+        alert('AES-GCM decryption failed: ' + (decryptionError.message || decryptionError));
+        return;
+      }
+      const decryptedBytes = new Uint8Array(decryptedBuffer);
+      // Diagnostic logging
+      console.log('Decrypted bytes:', decryptedBytes.slice(0, 16));
+      console.log('Decrypted bytes (as hex):', Array.from(decryptedBytes.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' '));
+      // 5. Create a data URL and set it in state for playback
+      const base64Audio = uint8ToBase64(decryptedBytes);
+      const dataUrl = `data:audio/mpeg;base64,${base64Audio}`;
+      setAudioUrl(dataUrl);
+    } catch (err: any) {
+      console.error('Playback error:', err);
+      alert('Failed to play audio: ' + (err.message || err));
+    }
+  };
+
   const getStatusBadge = (status: SongStatus) => {
     const statusConfig = {
       [SongStatus.PENDING]: { color: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
@@ -103,13 +213,16 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     });
   };
 
+  // Only show songs that are pending or verified
+  const visibleSongs = songs.filter(song => song.status === 'pending' || song.status === 'verified');
+
   return (
     <div className="bg-white rounded-lg shadow">
       {/* Header with search and filters */}
       <div className="p-6 border-b border-gray-200">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h2 className="text-lg font-semibold text-gray-900">
-            Your Songs ({totalSongs})
+            Your Songs ({visibleSongs.length})
           </h2>
           
           <div className="flex flex-col sm:flex-row gap-3">
@@ -155,7 +268,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
             <p className="mt-2 text-gray-500">Loading songs...</p>
           </div>
-        ) : songs.length === 0 ? (
+        ) : visibleSongs.length === 0 ? (
           <div className="p-8 text-center">
             <svg
               className="mx-auto h-12 w-12 text-gray-400"
@@ -198,17 +311,28 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {songs.map((song) => (
+              {visibleSongs.map((song) => (
                 <tr key={song.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{song.title}</div>
-                      <div className="text-sm text-gray-500">{song.file_name}</div>
-                      {song.audd_artist_name && (
-                        <div className="text-xs text-blue-600">
-                          Artist: {song.audd_artist_name}
-                        </div>
-                      )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handlePlay(song)}
+                        className="p-1 rounded-full bg-gray-200 hover:bg-gray-300 focus:outline-none"
+                        title="Play"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-gray-700">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.25v13.5l13.5-6.75-13.5-6.75z" />
+                        </svg>
+                      </button>
+                      <div>
+                        <div className="text-sm font-medium text-gray-900">{song.title}</div>
+                        <div className="text-sm text-gray-500">{song.file_name}</div>
+                        {song.audd_artist_name && (
+                          <div className="text-xs text-blue-600">
+                            Artist: {song.audd_artist_name}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
@@ -274,6 +398,10 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
             </div>
           </div>
         </div>
+      )}
+      {/* Render the audio player if audioUrl is set */}
+      {audioUrl && (
+        <audio controls autoPlay src={audioUrl} style={{ width: '100%', marginTop: 16 }} />
       )}
     </div>
   );

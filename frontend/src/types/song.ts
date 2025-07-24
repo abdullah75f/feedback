@@ -18,6 +18,8 @@ export interface Song {
   title: string;
   file_name: string;
   file_size: number;
+  file_path: string; // Cloud storage URL for the audio file
+  encrypted_key: string; // AES-GCM key for decryption
   duration?: number;
   isrc?: string;
   commercial_release: CommercialReleaseStatus;
