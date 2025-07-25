@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { uploadSong, updateSongMetadata, deleteSong } from '../../../api/api';
 import type { FileUploadState, UploadSession, Song } from '../../../types/song';
 
@@ -14,6 +14,9 @@ export const useFileUpload = () => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isFolder, setIsFolder] = useState(false);
   const [uploadedSongId, setUploadedSongId] = useState<string | null>(null);
+  // Remove abortControllerRef and do not abort the upload request
+  // Use a Set to track cancelled files
+  const cancelledFilesRef = useRef<Set<File>>(new Set());
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -89,6 +92,14 @@ export const useFileUpload = () => {
     }
   };
 
+  const removeErrorFiles = useCallback(() => {
+    setUploadSession(prev => ({
+      ...prev,
+      files: prev.files.filter(f => f.status !== 'error'),
+      isUploading: prev.files.some(f => f.status === 'uploading')
+    }));
+  }, []);
+
   const uploadFileImmediate = useCallback(async (file: File) => {
     try {
       const fileState: FileUploadState = {
@@ -111,9 +122,16 @@ export const useFileUpload = () => {
           )
         }));
       }, 200);
-      // Upload with placeholder title
+      // Upload with placeholder title (no abort signal)
       const response = await uploadSong(file, 'Untitled');
       clearInterval(progressInterval);
+      // If this file was cancelled, delete the song from backend if created
+      if (cancelledFilesRef.current.has(file) && response.ok && response.data?.id) {
+        await deleteSong(response.data.id);
+        cancelledFilesRef.current.delete(file);
+        removeErrorFiles();
+        return;
+      }
       if (response.ok) {
         setUploadSession(prev => ({
           ...prev,
@@ -145,11 +163,12 @@ export const useFileUpload = () => {
           f.file === file
             ? { ...f, status: 'error', error: error instanceof Error ? error.message : 'Upload failed' }
             : f
-      ),
-      isUploading: false
-    }));
+        ),
+        isUploading: false
+      }));
+      removeErrorFiles(); // Clean up error files after error
     }
-  }, []);
+  }, [removeErrorFiles]);
 
   const handleMetadataSubmitImmediate = async (metadata: { title: string; isrc?: string; commercial_release: string }, clearISRC?: () => void) => {
     if (!uploadedSongId) return;
@@ -353,16 +372,24 @@ export const useFileUpload = () => {
   }, []);
 
   const cancelUpload = useCallback(() => {
-    setUploadSession(prev => ({
-      ...prev,
+    // Mark all uploading files as cancelled
+    uploadSession.files.forEach(f => {
+      if (f.status === 'uploading') {
+        cancelledFilesRef.current.add(f.file);
+      }
+    });
+    setUploadSession({
+      files: [],
+      totalProgress: 0,
       isUploading: false
-    }));
+    });
     setShowMetadataForm(false);
     setSelectedFile(null);
     setSelectedFiles([]);
     setIsFolder(false);
     setUploadedSongId(null);
-  }, []);
+    removeErrorFiles();
+  }, [removeErrorFiles, uploadSession.files]);
 
   const handleCancel = useCallback(async (onSongDeleted?: () => void) => {
     console.log('Cancelling upload for song ID:', uploadedSongId);
