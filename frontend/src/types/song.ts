@@ -79,7 +79,7 @@ export interface UploadStats {
 export interface FileUploadState {
   file: File;
   progress: number;
-  status: 'pending' | 'uploading' | 'processing' | 'completed' | 'error';
+  status: 'pending' | 'uploading' | 'processing' | 'completed' | 'error' | 'cancelled';
   error?: string;
   song?: Song;
 }

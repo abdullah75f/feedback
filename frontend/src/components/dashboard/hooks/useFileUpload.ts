@@ -17,6 +17,8 @@ export const useFileUpload = () => {
   // Remove abortControllerRef and do not abort the upload request
   // Use a Set to track cancelled files
   const cancelledFilesRef = useRef<Set<File>>(new Set());
+  const metadataCompletionResolver = useRef<(() => void) | null>(null);
+  const [userError, setUserError] = useState<string | null>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -48,47 +50,39 @@ export const useFileUpload = () => {
     );
     
     if (audioFiles.length === 0) {
-      alert('No audio files found. Please select MP3, WAV, AAC, or FLAC files.');
+      setUserError('Some selected files are not supported. Please choose MP3, WAV, AAC, or FLAC files.');
       return;
     }
 
     // Check individual file sizes (100MB limit)
     const oversizedFiles = audioFiles.filter(file => file.size > 100 * 1024 * 1024);
     if (oversizedFiles.length > 0) {
-      alert(`The following files exceed 100MB limit: ${oversizedFiles.map(f => f.name).join(', ')}`);
+      setUserError(`The following files exceed the 100MB limit: ${oversizedFiles.map(f => f.name).join(', ')}`);
       return;
     }
 
     // Check total session size (1GB limit)
     const totalSize = audioFiles.reduce((sum, file) => sum + file.size, 0);
     if (totalSize > 1024 * 1024 * 1024) {
-      alert('Total upload size exceeds 1GB limit. Please reduce the number of files.');
+      setUserError('Total upload size exceeds 1GB limit. Please reduce the number of files.');
       return;
     }
+    setUserError(null);
 
-    // Check if this is a folder upload (files have webkitRelativePath)
-    const isFolderUpload = audioFiles.some(file => file.webkitRelativePath);
-    
-    if (isFolderUpload) {
-      // Folder upload
-      setSelectedFiles(audioFiles);
-      setIsFolder(true);
-      setSelectedFile(null);
-      setShowMetadataForm(true);
-    } else if (audioFiles.length === 1) {
+    if (audioFiles.length === 1) {
       // Single file upload: start upload immediately
       setSelectedFile(audioFiles[0]);
       setSelectedFiles([]);
       setIsFolder(false);
       setShowMetadataForm(false);
-      // Start upload with placeholder title
       uploadFileImmediate(audioFiles[0]);
     } else {
-      // Multiple individual files
+      // Multi-file or folder upload: sequential upload with per-file metadata
       setSelectedFiles(audioFiles);
-      setIsFolder(false);
+      setIsFolder(audioFiles.some(file => file.webkitRelativePath));
       setSelectedFile(null);
-      setShowMetadataForm(true);
+      setShowMetadataForm(false);
+      startSequentialBatchUpload(audioFiles);
     }
   };
 
@@ -183,11 +177,19 @@ export const useFileUpload = () => {
         commercial_release: commercialReleaseValue
       });
       if (response.ok) {
-        clearUploadSession();
-        setUploadedSongId(null);
         setShowMetadataForm(false);
+        setUploadedSongId(null);
         if (clearISRC) clearISRC();
-        window.location.reload(); // Refresh the page after successful upload
+        if (metadataCompletionResolver.current) {
+          metadataCompletionResolver.current();
+          metadataCompletionResolver.current = null;
+        }
+        // Only clear session and reload if not in batch mode
+        if (!isFolder && selectedFiles.length === 0) {
+          clearUploadSession();
+          window.location.reload();
+        }
+        // For batch, do NOT clear session or reload; let the batch upload loop continue
       } else {
         alert('Failed to update song metadata.');
       }
@@ -279,84 +281,51 @@ export const useFileUpload = () => {
     }
   }, []);
 
-  const startBatchUpload = useCallback(async (files: File[], metadataArray: {
-    file: File;
-    title: string;
-    isrc?: string;
-    commercial_release: string;
-  }[]) => {
-    // Initialize upload session with all files
+  const startSequentialBatchUpload = async (files: File[]) => {
+    // Initialize upload session
     const fileStates: FileUploadState[] = files.map(file => ({
       file,
       progress: 0,
       status: 'pending'
     }));
-
     setUploadSession({
       files: fileStates,
       totalProgress: 0,
       isUploading: true
     });
-
-    // Upload files sequentially
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const title = file.name.replace(/\.[^/.]+$/, ''); // Remove file extension
-      
-      try {
-        // Update status to uploading
+      setUploadSession(prev => ({
+        ...prev,
+        files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'uploading' } : f)
+      }));
+      const response = await uploadSong(file, file.name.replace(/\.[^/.]+$/, ''));
+      if (response.ok) {
         setUploadSession(prev => ({
           ...prev,
-          files: prev.files.map((f, index) => 
-            index === i ? { ...f, status: 'uploading' } : f
-          )
+          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'completed', song: response.data, progress: 100 } : f),
+          totalProgress: ((i + 1) / files.length) * 100
         }));
-
-        // Find metadata for this file
-        const fileMetadata = metadataArray.find(m => m.file === file);
-        if (!fileMetadata) {
-          console.error(`No metadata found for file: ${file.name}`);
-          continue;
-        }
-        
-        // Upload file
-        const response = await uploadSong(file, fileMetadata.title, fileMetadata.isrc, fileMetadata.commercial_release);
-        
-        if (response.ok) {
-          // Update status to completed
-          setUploadSession(prev => ({
-            ...prev,
-            files: prev.files.map((f, index) => 
-              index === i ? { ...f, status: 'completed', song: response.data } : f
-            ),
-            totalProgress: ((i + 1) / files.length) * 100
-          }));
+        setUploadedSongId(response.data.id);
+        setSelectedFile(file);
+        setShowMetadataForm(true);
+        // Wait for metadata to be submitted before continuing
+        await new Promise<void>(resolve => {
+          metadataCompletionResolver.current = resolve;
+        });
         } else {
-          // Update status to error
-          setUploadSession(prev => ({
-            ...prev,
-            files: prev.files.map((f, index) => 
-              index === i ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' } : f
-            )
-          }));
-        }
-      } catch (error) {
-        console.error(`Failed to upload ${file.name}:`, error);
         setUploadSession(prev => ({
           ...prev,
-          files: prev.files.map((f, index) => 
-            index === i ? { ...f, status: 'error', error: error instanceof Error ? error.message : 'Upload failed' } : f
-          )
+          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' } : f)
         }));
       }
     }
-
-    // Mark upload session as complete
-    setUploadSession(prev => ({
-      ...prev,
-      isUploading: false
-    }));
-  }, []);
+    setUploadSession(prev => ({ ...prev, isUploading: false }));
+    setSelectedFile(null);
+    setSelectedFiles([]);
+    setIsFolder(false);
+    window.location.reload();
+  };
 
   const clearUploadSession = useCallback(() => {
     setUploadSession({
@@ -423,7 +392,7 @@ export const useFileUpload = () => {
     handleDrop,
     handleFileSelect,
     uploadFile,
-    startBatchUpload,
+    startSequentialBatchUpload,
     uploadSession,
     showMetadataForm,
     selectedFile,
@@ -434,6 +403,7 @@ export const useFileUpload = () => {
     setShowMetadataForm,
     handleMetadataSubmitImmediate,
     uploadedSongId,
-    handleCancel
+    handleCancel,
+    userError,
   };
 }; 
