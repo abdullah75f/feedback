@@ -27,11 +27,22 @@ class SongMetadataUpdate(BaseModel):
     isrc: Optional[str] = Field(None, max_length=12)
     commercial_release: Optional[CommercialReleaseStatus] = None
 
+    @validator('title')
+    def validate_title(cls, v):
+        if v is not None:
+            v = v.upper()
+            if len(v) > 255:
+                raise ValueError('Title must not exceed 255 characters')
+            return v
+        return v
+
     @validator('isrc')
     def validate_isrc(cls, v):
         if v is not None:
             # Remove hyphens and spaces for validation
             cleaned = v.replace('-', '').replace(' ', '').upper()
+            if len(cleaned) > 12:
+                raise ValueError('ISRC must not exceed 12 characters')
             # Basic ISRC validation: 2 letters + 3 alphanumeric + 2 digits + 5 alphanumeric
             if not (len(cleaned) == 12 and cleaned[:2].isalpha() and cleaned[2:5].isalnum() and
                    cleaned[5:7].isdigit() and cleaned[7:].isalnum()):

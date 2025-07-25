@@ -165,3 +165,19 @@ export async function getUploadStats() {
   const result = await response.json();
   return { ok: response.ok, data: result };
 }
+
+export async function reuploadSong(songId: string, file: File) {
+  const token = localStorage.getItem('access_token');
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/${songId}/reupload`, {
+    method: 'PUT',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+    body: formData,
+    credentials: 'include',
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}

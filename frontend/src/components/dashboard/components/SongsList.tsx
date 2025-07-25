@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Song } from '../../../types/song';
 import { SongStatus, CommercialReleaseStatus } from '../../../types/song';
-import { getSongs, deleteSong } from '../../../api/api';
+import { getSongs, deleteSong, updateSongMetadata, reuploadSong } from '../../../api/api';
 
 interface SongsListProps {
   onEditSong: (song: Song) => void;
@@ -60,6 +60,90 @@ function hexToUint8Array(hex: string) {
   return arr;
 }
 
+// Add a hook to detect mobile
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 640);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+  return isMobile;
+}
+
+// Add this modal component inside SongsList (before the return statement)
+const EditMetadataModal = ({ song, open, onClose, onSave }: { song: Song | null, open: boolean, onClose: () => void, onSave: () => void }) => {
+  const [title, setTitle] = useState(song?.title || '');
+  const [isrc, setIsrc] = useState(song?.isrc || '');
+  const [commercialRelease, setCommercialRelease] = useState<CommercialReleaseStatus>(song?.commercial_release || 'no');
+  useEffect(() => {
+    setTitle(song?.title || '');
+    setIsrc(song?.isrc || '');
+    setCommercialRelease(song?.commercial_release || 'no');
+  }, [song]);
+  if (!open || !song) return null;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload: any = {};
+    if (title !== song.title) payload.title = title;
+    if (isrc !== song.isrc) payload.isrc = isrc;
+    if (commercialRelease !== song.commercial_release) payload.commercial_release = commercialRelease;
+    // If nothing changed, just close
+    if (Object.keys(payload).length === 0) {
+      onClose();
+      return;
+    }
+    const result = await updateSongMetadata(song.id, payload);
+    if (result.ok) {
+      onSave();
+      onClose();
+    } else {
+      alert('Failed to update metadata');
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none backdrop-blur-sm">
+      <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-md pointer-events-auto">
+        <h2 className="text-lg font-semibold mb-4">Edit Song Metadata</h2>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Title</label>
+            <input
+              type="text"
+              value={title}
+              maxLength={255}
+              onChange={e => setTitle(e.target.value.slice(0, 255))}
+              className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">ISRC</label>
+            <input
+              type="text"
+              value={isrc}
+              maxLength={12}
+              onChange={e => setIsrc(e.target.value.toUpperCase().slice(0, 12))}
+              className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Commercial Release</label>
+            <select value={commercialRelease} onChange={e => setCommercialRelease(e.target.value as CommercialReleaseStatus)} className="mt-1 block w-full border border-gray-300 rounded-md p-2">
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300">Cancel</button>
+            <button type="submit" className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
 export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, refreshTrigger }) => {
   const [songs, setSongs] = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,7 +152,9 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalSongs, setTotalSongs] = useState(0);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null); // <-- add this line
+  const [playingSongId, setPlayingSongId] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const isMobile = useIsMobile();
 
   const loadSongs = async () => {
     try {
@@ -169,6 +255,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       const base64Audio = uint8ToBase64(decryptedBytes);
       const dataUrl = `data:audio/mpeg;base64,${base64Audio}`;
       setAudioUrl(dataUrl);
+      setPlayingSongId(song.id);
     } catch (err: any) {
       console.error('Playback error:', err);
       alert('Failed to play audio: ' + (err.message || err));
@@ -216,6 +303,32 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   // Only show songs that are pending or verified
   const visibleSongs = songs.filter(song => song.status === 'pending' || song.status === 'verified');
 
+  // Add state and handler for re-upload
+  const [reuploadSongState, setReuploadSongState] = useState<Song | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editSong, setEditSong] = useState<Song | null>(null);
+
+  const handleReupload = (song: Song) => {
+    setReuploadSongState(song);
+    document.getElementById('reupload-input')?.click();
+  };
+
+  const handleReuploadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!reuploadSongState || !event.target.files?.[0]) return;
+    const file = event.target.files[0];
+    // Call backend re-upload endpoint
+    const result = await reuploadSong(reuploadSongState.id, file);
+    if (result.ok) {
+      setEditSong(reuploadSongState);
+      setShowEditModal(true);
+      onRefresh();
+    } else {
+      alert('Failed to re-upload song');
+    }
+    setReuploadSongState(null);
+    event.target.value = '';
+  };
+
   return (
     <div className="bg-white rounded-lg shadow">
       {/* Header with search and filters */}
@@ -261,7 +374,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         </div>
       </div>
 
-      {/* Table */}
+      {/* Responsive: Card layout for mobile, table for desktop */}
       <div className="overflow-x-auto">
         {loading ? (
           <div className="p-8 text-center">
@@ -282,6 +395,49 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
             <p className="mt-1 text-sm text-gray-500">
               {search || statusFilter ? 'Try adjusting your search or filters.' : 'Upload your first song to get started.'}
             </p>
+          </div>
+        ) : isMobile ? (
+          <div className="space-y-4 p-2">
+            {visibleSongs.map(song => (
+              <div key={song.id} className="bg-white rounded-lg shadow p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <button
+                    onClick={() => handlePlay(song)}
+                    className="p-1 rounded-full bg-gray-200 hover:bg-gray-300 focus:outline-none"
+                    title="Play"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-gray-700">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.25v13.5l13.5-6.75-13.5-6.75z" />
+                    </svg>
+                  </button>
+                  <div>
+                    <div className="font-semibold text-gray-900">{song.title}</div>
+                    <div className="text-sm text-gray-500">{song.file_name}</div>
+                    {song.audd_artist_name && (
+                      <div className="text-xs text-blue-600">Artist: {song.audd_artist_name}</div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <button onClick={() => {
+                    setEditSong(song);
+                    setShowEditModal(true);
+                  }} className="text-blue-600">Edit</button>
+                  <button onClick={() => handleReupload(song)} className="text-green-600">Re-upload</button>
+                  <button onClick={() => handleDelete(song.id)} className="text-red-600">Delete</button>
+                </div>
+                <div className="text-xs text-gray-400 mt-2">
+                  ISRC: {song.isrc || 'N/A'}<br/>
+                  Duration: {formatDuration(song.duration)}<br/>
+                  Size: {formatFileSize(song.file_size)}<br/>
+                  Status: {getStatusBadge(song.status)}<br/>
+                  Uploaded: {formatDate(song.created_at)}
+                </div>
+                {playingSongId === song.id && audioUrl && (
+                  <audio controls autoPlay src={audioUrl} style={{ width: '100%', marginTop: 8 }} />
+                )}
+              </div>
+            ))}
           </div>
         ) : (
           <table className="min-w-full divide-y divide-gray-200">
@@ -311,7 +467,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {visibleSongs.map((song) => (
+              {visibleSongs.map((song) => [
                 <tr key={song.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-2">
@@ -353,10 +509,19 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     <div className="flex justify-end space-x-2">
                       <button
-                        onClick={() => onEditSong(song)}
+                        onClick={() => {
+                          setEditSong(song);
+                          setShowEditModal(true);
+                        }}
                         className="text-blue-600 hover:text-blue-900"
                       >
                         Edit
+                      </button>
+                      <button
+                        onClick={() => handleReupload(song)}
+                        className="text-green-600 hover:text-green-900"
+                      >
+                        Re-upload
                       </button>
                       <button
                         onClick={() => handleDelete(song.id)}
@@ -366,8 +531,15 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                       </button>
                     </div>
                   </td>
-                </tr>
-              ))}
+                </tr>,
+                playingSongId === song.id && audioUrl && (
+                  <tr key={song.id + '-player'}>
+                    <td colSpan={7} className="px-6 py-2 bg-gray-50">
+                      <audio controls autoPlay src={audioUrl} style={{ width: '100%' }} />
+                    </td>
+                  </tr>
+                )
+              ])}
             </tbody>
           </table>
         )}
@@ -399,10 +571,20 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
           </div>
         </div>
       )}
-      {/* Render the audio player if audioUrl is set */}
-      {audioUrl && (
-        <audio controls autoPlay src={audioUrl} style={{ width: '100%', marginTop: 16 }} />
-      )}
+      {/* Add a hidden file input for re-upload */}
+      <input
+        id="reupload-input"
+        type="file"
+        accept="audio/*"
+        style={{ display: 'none' }}
+        onChange={handleReuploadFile}
+      />
+      <EditMetadataModal
+        song={editSong}
+        open={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        onSave={onRefresh}
+      />
     </div>
   );
 }; 
