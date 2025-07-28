@@ -1,5 +1,5 @@
-from sqlmodel import SQLModel, Field
-from typing import Optional
+from sqlmodel import SQLModel, Field, Relationship
+from typing import Optional, List
 from datetime import datetime, timezone
 import enum
 import uuid
@@ -52,3 +52,6 @@ class User(SQLModel, table=True):
     # Password reset fields
     reset_code: Optional[str] = Field(default=None, max_length=6)
     reset_code_expires: Optional[datetime] = Field(default=None)
+    
+    # Relationships
+    songs: List["Song"] = Relationship(back_populates="user")
