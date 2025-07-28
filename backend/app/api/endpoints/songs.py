@@ -63,13 +63,6 @@ async def upload_song(
                 detail="No file provided"
             )
         
-        # Check file size
-        if file.size and file.size > audio_service.max_file_size:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"File size exceeds maximum allowed size of {audio_service.max_file_size} bytes"
-            )
-        
         # Check file extension
         file_ext = os.path.splitext(file.filename)[1].lower()
         if file_ext not in audio_service.supported_formats:
@@ -92,8 +85,15 @@ async def upload_song(
             content = await file.read()
             temp_file.write(content)
             temp_file_path = temp_file.name
-        
+
         try:
+            # Validate file (including MIME type)
+            is_valid, validation_message = audio_service.validate_audio_file(temp_file_path, len(content), file.content_type)
+            if not is_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=validation_message
+                )
             # Process audio file
             processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_file_path)
             
@@ -315,6 +315,13 @@ async def reupload_song(
             temp_file.write(content)
             temp_file_path = temp_file.name
         try:
+            # Validate file (including MIME type)
+            is_valid, validation_message = audio_service.validate_audio_file(temp_file_path, len(content), file.content_type)
+            if not is_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=validation_message
+                )
             # Process audio file
             processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_file_path)
             if not processing_success:
