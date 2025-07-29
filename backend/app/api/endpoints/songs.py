@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel import select
 from app.db.database import get_db
 from app.crud.dependencies import get_current_user
 from app.models.user import User
@@ -11,7 +12,7 @@ from app.schemas.song import (
 from app.crud.song import (
     create_song, get_songs_by_user, get_song_by_id, update_song_metadata,
     update_song_status, update_audd_metadata, delete_song, check_duplicate_isrc,
-    get_user_upload_stats
+    get_user_upload_stats, update_song_verification
 )
 from app.services.audio_service import audio_service
 from app.services.audd_service import audd_service
@@ -23,6 +24,8 @@ from typing import Optional, List
 import json
 import binascii
 import requests
+
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,7 +49,6 @@ def extract_nonce_from_encrypted_file(file_path: str) -> str:
 
 @router.post("/upload", response_model=SongResponse, status_code=status.HTTP_201_CREATED)
 async def upload_song(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: str = Form(...),
     isrc: Optional[str] = Form(None),
@@ -139,16 +141,7 @@ async def upload_song(
                 status=SongStatus.PROCESSING
             )
             
-            # Process AudD metadata in background if commercial release
-            if commercial_release == CommercialReleaseStatus.YES:
-                background_tasks.add_task(
-                    process_audd_metadata,
-                    session,
-                    song.id,
-                    current_user.id,
-                    temp_file_path,
-                    current_user.artist_band_name
-                )
+
             
             # Return song fields + nonce from processing_result
             response_data = song.dict()
@@ -227,7 +220,16 @@ async def get_song(
                 detail="Song not found"
             )
         
-        return song
+        # Extract nonce from encrypted file
+        try:
+            nonce = extract_nonce_from_encrypted_file(song.file_path)
+        except Exception:
+            nonce = ""
+        
+        # Create response with nonce
+        response_data = song.dict()
+        response_data['nonce'] = nonce
+        return response_data
         
     except HTTPException:
         raise
@@ -427,35 +429,119 @@ async def get_upload_stats(
             detail="Internal server error"
         )
 
-async def process_audd_metadata(
-    session: AsyncSession,
+
+
+
+
+
+
+@router.post("/verify-song/{song_id}", response_model=AudDMetadataResponse)
+async def verify_song_with_audd(
     song_id: str,
-    user_id: str,
-    audio_file_path: str,
-    artist_name: Optional[str]
+    session: AsyncSession = Depends(get_db)
 ):
-    """Background task to process AudD metadata"""
+    """Verify song metadata using AudD API with stored audio file"""
     try:
-        # Call AudD API
-        audd_result = await audd_service.recognize_song(audio_file_path, artist_name)
+        logger.info(f"Attempting to verify song with ID: {song_id}")
         
-        # Update song with AudD metadata
-        status = SongStatus.VERIFIED if audd_result.verified else SongStatus.FLAGGED
+        # Get song from database (no user restriction for testing)
+        result = await session.exec(select(Song).where(Song.id == song_id))
+        song = result.first()
+        if not song:
+            logger.error(f"Song {song_id} not found in database")
+            # Let's also check if any songs exist
+            all_songs = await session.exec(select(Song))
+            songs_list = all_songs.all()
+            logger.info(f"Total songs in database: {len(songs_list)}")
+            if songs_list:
+                logger.info(f"Available song IDs: {[s.id for s in songs_list[:5]]}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Song not found"
+            )
         
+        logger.info(f"Found song: {song.title}, user_id: {song.user_id}")
+        
+        # Get user info for artist name
+        user_result = await session.exec(select(User).where(User.id == song.user_id))
+        user = user_result.first()
+        if not user:
+            logger.error(f"User {song.user_id} not found for song {song_id}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        logger.info(f"Found user: {user.email}, username: {user.username}, artist_name: {user.artist_band_name}")
+        
+        # Extract nonce from encrypted file for decryption
+        try:
+            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            logger.info(f"Extracted nonce: {nonce}")
+        except Exception as e:
+            logger.error(f"Failed to extract nonce: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to extract nonce from encrypted file"
+            )
+        
+        # Use the Cloudinary URL and decryption details for AudD API
+        audio_url = song.file_path
+        encryption_key = song.encrypted_key
+        logger.info(f"Using audio URL for AudD: {audio_url}")
+        logger.info(f"Using encryption key: {encryption_key[:8]}...{encryption_key[-4:]}")
+        
+        # Call AudD API with decryption support
+        # Compare against username instead of artist_band_name
+        try:
+            audd_result = await audd_service.recognize_song(
+                audio_url=audio_url,
+                artist_name=user.username,  # Use username for comparison
+                isrc=song.isrc,
+                encryption_key=encryption_key,
+                nonce=nonce
+            )
+            logger.info(f"AudD API call completed successfully")
+        except Exception as e:
+            logger.error(f"Error calling AudD API: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error calling AudD API: {str(e)}"
+            )
+        
+        logger.info(f"AudD verification result for song {song_id}: {audd_result}")
+        
+        # Update song with verification results
+        await update_song_verification(
+            session, 
+            song_id, 
+            audd_result.verified, 
+            audd_result.needs_review,
+            verification_notes=f"AudD verification: {audd_result.artist_name} - {audd_result.title}"
+        )
+        
+        # Also update AudD metadata fields
         await update_audd_metadata(
             session=session,
             song_id=song_id,
-            user_id=user_id,
+            user_id=user.id, # Pass user.id for update_audd_metadata
             audd_artist_name=audd_result.artist_name,
             audd_title=audd_result.title,
             audd_duration=audd_result.duration,
-            audd_isrc=audd_result.isrc,
-            status=status
+            audd_isrc=audd_result.isrc
         )
         
-        logger.info(f"AudD metadata processed for song {song_id}")
-        
+        return audd_result
+                
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error processing AudD metadata for song {song_id}: {e}")
-        # Mark as pending if AudD processing fails
-        await update_song_status(session, song_id, user_id, SongStatus.PENDING) 
+        logger.error(f"Error verifying song {song_id} with AudD: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error during song verification"
+        )
+
+
+
+ 

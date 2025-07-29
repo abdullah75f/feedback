@@ -245,6 +245,49 @@ async def update_audd_metadata(
         await session.rollback()
         return None
 
+async def update_song_verification(
+    session: AsyncSession,
+    song_id: str,
+    verified: bool,
+    needs_review: bool,
+    verification_notes: Optional[str] = None
+) -> Optional[Song]:
+    """Update song verification status based on AudD results"""
+    try:
+        # Determine status based on verification results
+        if verified:
+            status = SongStatus.VERIFIED
+        elif needs_review:
+            status = SongStatus.FLAGGED
+        else:
+            status = SongStatus.PENDING
+        
+        update_data = {
+            "status": status,
+            "updated_at": datetime.now(timezone.utc).replace(tzinfo=None)
+        }
+        
+        if verification_notes:
+            update_data["verification_notes"] = verification_notes
+        
+        statement = (
+            update(Song)
+            .where(Song.id == song_id)
+            .values(**update_data)
+        )
+        
+        await session.exec(statement)
+        await session.commit()
+        
+        # Return updated song
+        result = await session.exec(select(Song).where(Song.id == song_id))
+        return result.first()
+        
+    except Exception as e:
+        logger.error(f"Error updating song verification: {e}")
+        await session.rollback()
+        return None
+
 async def delete_song(session: AsyncSession, song_id: str, user_id: str) -> bool:
     """Delete a song"""
     try:
