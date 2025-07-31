@@ -154,6 +154,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [totalSongs, setTotalSongs] = useState(0);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
   const isMobile = useIsMobile();
 
   const loadSongs = async () => {
@@ -185,6 +186,20 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       loadSongs();
     }
   }, [refreshTrigger]);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (openMenu && !(event.target as Element).closest('.menu-container')) {
+        setOpenMenu(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openMenu]);
 
   const handleDelete = async (songId: string) => {
     if (window.confirm('Are you sure you want to delete this song? This action cannot be undone.')) {
@@ -267,7 +282,6 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       [SongStatus.PENDING]: { color: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
       [SongStatus.VERIFIED]: { color: 'bg-green-100 text-green-800', label: 'Verified' },
       [SongStatus.FLAGGED]: { color: 'bg-red-100 text-red-800', label: 'Flagged' },
-      [SongStatus.PROCESSING]: { color: 'bg-blue-100 text-blue-800', label: 'Processing' },
     };
 
     const config = statusConfig[status];
@@ -287,7 +301,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
 
   const formatFileSize = (bytes: number) => {
     const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(1)} MB`;
+    return `${mb.toFixed(1)}`;
   };
 
   const formatDate = (dateString: string) => {
@@ -300,8 +314,8 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     });
   };
 
-  // Only show songs that are pending or verified
-  const visibleSongs = songs.filter(song => song.status === 'pending' || song.status === 'verified');
+  // Show all songs based on the current filter
+  const visibleSongs = songs;
 
   // Add state and handler for re-upload
   const [reuploadSongState, setReuploadSongState] = useState<Song | null>(null);
@@ -359,189 +373,187 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
             </div>
 
             {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="">All Status</option>
-              <option value="pending">Pending</option>
-              <option value="verified">Verified</option>
-              <option value="flagged">Flagged</option>
-              <option value="processing">Processing</option>
-            </select>
+            <div className="flex space-x-2">
+              <button
+                onClick={() => setStatusFilter('')}
+                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+                  statusFilter === '' 
+                    ? 'bg-blue-600 text-white' 
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                All
+              </button>
+              <button
+                onClick={() => setStatusFilter('pending')}
+                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+                  statusFilter === 'pending' 
+                    ? 'bg-yellow-600 text-white' 
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Pending
+              </button>
+              <button
+                onClick={() => setStatusFilter('verified')}
+                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+                  statusFilter === 'verified' 
+                    ? 'bg-green-600 text-white' 
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Verified
+              </button>
+              <button
+                onClick={() => setStatusFilter('flagged')}
+                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+                  statusFilter === 'flagged' 
+                    ? 'bg-red-600 text-white' 
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Flagged
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Responsive: Card layout for mobile, table for desktop */}
-      <div className="overflow-x-auto">
+      {/* Simple and Elegant List */}
+      <div className="space-y-4">
         {loading ? (
-          <div className="p-8 text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="mt-2 text-gray-500">Loading songs...</p>
+          <div className="flex items-center justify-center py-12">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-400"></div>
+            <span className="ml-3 text-gray-600">Loading...</span>
           </div>
         ) : visibleSongs.length === 0 ? (
-          <div className="p-8 text-center">
-            <svg
-              className="mx-auto h-12 w-12 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          <div className="text-center py-12">
+            <svg className="mx-auto h-12 w-12 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
             </svg>
             <h3 className="mt-2 text-sm font-medium text-gray-900">No songs found</h3>
             <p className="mt-1 text-sm text-gray-500">
               {search || statusFilter ? 'Try adjusting your search or filters.' : 'Upload your first song to get started.'}
             </p>
           </div>
-        ) : isMobile ? (
-          <div className="space-y-4 p-2">
+        ) : (
+          <div className="space-y-3">
             {visibleSongs.map(song => (
-              <div key={song.id} className="bg-white rounded-lg shadow p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <button
-                    onClick={() => handlePlay(song)}
-                    className="p-1 rounded-full bg-gray-200 hover:bg-gray-300 focus:outline-none"
-                    title="Play"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-gray-700">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.25v13.5l13.5-6.75-13.5-6.75z" />
-                    </svg>
-                  </button>
-                  <div>
-                    <div className="font-semibold text-gray-900">{song.title}</div>
-                    <div className="text-sm text-gray-500">{song.file_name}</div>
-                    {song.audd_artist_name && (
-                      <div className="text-xs text-blue-600">Artist: {song.audd_artist_name}</div>
-                    )}
+              <div key={song.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:border-gray-300 hover:shadow-md transition-all duration-200">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start space-x-4 flex-1 min-w-0">
+                    <button
+                      onClick={() => handlePlay(song)}
+                      className="p-2 rounded-full bg-gray-100 hover:bg-blue-100 hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 mt-0.5"
+                      title="Play"
+                    >
+                      <svg className="w-5 h-5 text-gray-600 hover:text-blue-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.25 5.25v13.5l13.5-6.75-13.5-6.75z" />
+                      </svg>
+                    </button>
+                    
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-lg font-medium text-gray-900 truncate leading-tight">{song.title}</h3>
+                      <div className="flex items-center space-x-4 mt-1 text-sm text-gray-500 leading-tight">
+                        <span>{formatDuration(song.duration)}</span>
+                        {song.audd_artist_name && (
+                          <>
+                            <span>•</span>
+                            <span className="text-blue-600">{song.audd_artist_name}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center space-x-3 flex-shrink-0">
+                    {getStatusBadge(song.status)}
+                    
+                    {/* Three dots menu */}
+                    <div className="relative menu-container">
+                       <button
+                         onClick={() => setOpenMenu(openMenu === song.id ? null : song.id)}
+                         className="p-2 rounded-full hover:bg-gray-100 hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                         title="More options"
+                       >
+                         <svg className="w-5 h-5 text-gray-500 hover:text-gray-700 transition-colors" fill="currentColor" viewBox="0 0 24 24">
+                           <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
+                         </svg>
+                       </button>
+                       
+                       {/* Dropdown menu */}
+                       {openMenu === song.id && (
+                         <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-lg shadow-xl border border-gray-200 z-10 transform opacity-100 scale-100 transition-all duration-200">
+                           <div className="py-2">
+                             <div className="px-3 py-2 border-b border-gray-100">
+                               <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Actions</p>
+                             </div>
+                             
+                             <button
+                               onClick={() => {
+                                 setEditSong(song);
+                                 setShowEditModal(true);
+                                 setOpenMenu(null);
+                               }}
+                               className="flex items-center w-full px-4 py-3 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-all duration-150 group"
+                             >
+                               <svg className="w-4 h-4 mr-3 text-gray-400 group-hover:text-blue-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                               </svg>
+                               <span className="font-medium">Edit Metadata</span>
+                             </button>
+                             
+                             <button
+                               onClick={() => {
+                                 handleReupload(song);
+                                 setOpenMenu(null);
+                               }}
+                               className="flex items-center w-full px-4 py-3 text-sm text-gray-700 hover:bg-green-50 hover:text-green-700 transition-all duration-150 group"
+                             >
+                               <svg className="w-4 h-4 mr-3 text-gray-400 group-hover:text-green-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                               </svg>
+                               <span className="font-medium">Re-upload File</span>
+                             </button>
+                             
+                             <div className="border-t border-gray-100 my-1"></div>
+                             
+                             <button
+                               onClick={() => {
+                                 handleDelete(song.id);
+                                 setOpenMenu(null);
+                               }}
+                               className="flex items-center w-full px-4 py-3 text-sm text-red-600 hover:bg-red-50 transition-all duration-150 group"
+                             >
+                               <svg className="w-4 h-4 mr-3 text-red-400 group-hover:text-red-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                               </svg>
+                               <span className="font-medium">Delete Song</span>
+                             </button>
+                           </div>
+                         </div>
+                       )}
+                     </div>
+                   </div>
+                </div>
+                
+                {/* Additional info row */}
+                <div className="mt-4 pt-3 border-t border-gray-100">
+                  <div className="flex items-center justify-between text-sm text-gray-500 leading-tight">
+                    <span className="font-medium">ISRC: <span className="font-normal">{song.isrc || 'Not specified'}</span></span>
+                    <span>{formatDate(song.created_at)}</span>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  <button onClick={() => {
-                    setEditSong(song);
-                    setShowEditModal(true);
-                  }} className="text-blue-600">Edit</button>
-                  <button onClick={() => handleReupload(song)} className="text-green-600">Re-upload</button>
-                  <button onClick={() => handleDelete(song.id)} className="text-red-600">Delete</button>
-                </div>
-                <div className="text-xs text-gray-400 mt-2">
-                  ISRC: {song.isrc || 'N/A'}<br/>
-                  Duration: {formatDuration(song.duration)}<br/>
-                  Size: {formatFileSize(song.file_size)}<br/>
-                  Status: {getStatusBadge(song.status)}<br/>
-                  Uploaded: {formatDate(song.created_at)}
-                </div>
+
+                {/* Audio Player */}
                 {playingSongId === song.id && audioUrl && (
-                  <audio controls autoPlay src={audioUrl} style={{ width: '100%', marginTop: 8 }} />
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <audio controls autoPlay src={audioUrl} className="w-full" />
+                  </div>
                 )}
               </div>
             ))}
           </div>
-        ) : (
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Song
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  ISRC
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Duration
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Size
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Uploaded
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {visibleSongs.map((song) => [
-                <tr key={song.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handlePlay(song)}
-                        className="p-1 rounded-full bg-gray-200 hover:bg-gray-300 focus:outline-none"
-                        title="Play"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-gray-700">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.25v13.5l13.5-6.75-13.5-6.75z" />
-                        </svg>
-                      </button>
-                      <div>
-                        <div className="text-sm font-medium text-gray-900">{song.title}</div>
-                        <div className="text-sm text-gray-500">{song.file_name}</div>
-                        {song.audd_artist_name && (
-                          <div className="text-xs text-blue-600">
-                            Artist: {song.audd_artist_name}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {song.isrc || 'N/A'}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {formatDuration(song.duration)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {formatFileSize(song.file_size)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {getStatusBadge(song.status)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {formatDate(song.created_at)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <div className="flex justify-end space-x-2">
-                      <button
-                        onClick={() => {
-                          setEditSong(song);
-                          setShowEditModal(true);
-                        }}
-                        className="text-blue-600 hover:text-blue-900"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleReupload(song)}
-                        className="text-green-600 hover:text-green-900"
-                      >
-                        Re-upload
-                      </button>
-                      <button
-                        onClick={() => handleDelete(song.id)}
-                        className="text-red-600 hover:text-red-900"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>,
-                playingSongId === song.id && audioUrl && (
-                  <tr key={song.id + '-player'}>
-                    <td colSpan={7} className="px-6 py-2 bg-gray-50">
-                      <audio controls autoPlay src={audioUrl} style={{ width: '100%' }} />
-                    </td>
-                  </tr>
-                )
-              ])}
-            </tbody>
-          </table>
         )}
       </div>
 
