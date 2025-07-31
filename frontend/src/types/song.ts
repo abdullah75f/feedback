@@ -1,8 +1,7 @@
 export const SongStatus = {
   PENDING: "pending",
   VERIFIED: "verified",
-  FLAGGED: "flagged",
-  PROCESSING: "processing"
+  FLAGGED: "flagged"
 } as const;
 
 export const CommercialReleaseStatus = {
