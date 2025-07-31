@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select
+from sqlmodel import select, update
 from app.db.database import get_db
 from app.crud.dependencies import get_current_user
 from app.models.user import User
@@ -24,11 +24,286 @@ from typing import Optional, List
 import json
 import binascii
 import requests
+from datetime import datetime, timezone
 
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+async def verify_song_background(song_id: str, user_id: str):
+    """Background task to verify a song with AudD API"""
+    try:
+        logger.info(f"Background verification started for song {song_id}")
+        
+        # Create a new database session for the background task
+        from app.db.database import get_db, engine
+        from sqlmodel.ext.asyncio.session import AsyncSession
+        
+        # Create a new session explicitly for the background task
+        async with AsyncSession(engine) as session:
+            try:
+                # Get song from database
+                song = await get_song_by_id(session, song_id, user_id)
+                if not song:
+                    logger.error(f"Song {song_id} not found for background verification")
+                    return
+                
+                logger.info(f"Found song: {song.title}, current status: {song.status}")
+                
+                # Get user info
+                user_result = await session.exec(select(User).where(User.id == user_id))
+                user = user_result.first()
+                if not user:
+                    logger.error(f"User {user_id} not found for background verification")
+                    return
+                
+                logger.info(f"Found user: {user.username}")
+                
+                # Extract nonce from encrypted file for decryption (same as working endpoint)
+                try:
+                    nonce = extract_nonce_from_encrypted_file(song.file_path)
+                    logger.info(f"Extracted nonce: {nonce[:20]}...")
+                except Exception as e:
+                    logger.error(f"Failed to extract nonce: {e}")
+                    return
+                
+                # Call AudD API with decryption support (same as working endpoint)
+                try:
+                    audd_result = await audd_service.recognize_song(
+                        audio_url=song.file_path,
+                        artist_name=user.username,
+                        isrc=song.isrc,
+                        encryption_key=song.encrypted_key,
+                        nonce=nonce
+                    )
+                    logger.info(f"AudD API call completed successfully")
+                except Exception as e:
+                    logger.error(f"Error calling AudD API: {e}")
+                    return
+                
+                logger.info(f"AudD API result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+                logger.info(f"Full AudD result: {audd_result}")
+                
+                # Update song status and AudD metadata based on verification result with explicit transaction
+                try:
+                    if audd_result.verified:
+                        logger.info(f"Attempting to update song {song_id} to VERIFIED status with AudD metadata")
+                        # Direct database update to ensure it works - update both status and AudD metadata
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song_id, Song.user_id == user_id)
+                            .values(
+                                status=SongStatus.VERIFIED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        logger.info(f"Executing SQL update statement: {statement}")
+                        result = await session.exec(statement)
+                        logger.info(f"SQL update result: {result}")
+                        
+                        # Force commit immediately
+                        await session.commit()
+                        logger.info(f"Session committed for VERIFIED status with AudD metadata")
+                        logger.info(f"Song {song_id} automatically verified with AudD metadata populated")
+                    elif audd_result.needs_review:
+                        logger.info(f"Attempting to update song {song_id} to FLAGGED status with AudD metadata")
+                        # Direct database update to ensure it works - update both status and AudD metadata
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song_id, Song.user_id == user_id)
+                            .values(
+                                status=SongStatus.FLAGGED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        logger.info(f"Executing SQL update statement: {statement}")
+                        result = await session.exec(statement)
+                        logger.info(f"SQL update result: {result}")
+                        
+                        # Force commit immediately
+                        await session.commit()
+                        logger.info(f"Session committed for FLAGGED status with AudD metadata")
+                        logger.info(f"Song {song_id} flagged for review with AudD metadata populated")
+                    else:
+                        # Keep as pending if verification failed
+                        logger.info(f"Song {song_id} verification failed, keeping as pending")
+                        # Create verification notes for failed verification
+                        verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+                        
+                        # Update verification notes only
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song_id, Song.user_id == user_id)
+                            .values(
+                                verification_notes=verification_notes,
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        await session.exec(statement)
+                        await session.commit()
+                except Exception as update_error:
+                    logger.error(f"Error updating song status: {update_error}")
+                    await session.rollback()
+                    raise
+                
+                # Note: AudD metadata is already updated in the status update above
+                logger.info(f"AudD metadata already updated in status update")
+                
+                # Force commit the session to ensure changes are saved
+                await session.commit()
+                logger.info(f"Database session committed for song {song_id}")
+                
+                # Verify the update worked by fetching the song again
+                logger.info(f"Fetching song {song_id} to verify status update...")
+                updated_song = await get_song_by_id(session, song_id, user_id)
+                if updated_song:
+                    logger.info(f"Song status after update: {updated_song.status}")
+                    logger.info(f"Song title: {updated_song.title}")
+                    logger.info(f"Song updated_at: {updated_song.updated_at}")
+                else:
+                    logger.error(f"Could not fetch updated song {song_id}")
+                
+                # Also try a direct database query to double-check
+                logger.info(f"Performing direct database query for song {song_id}...")
+                direct_result = await session.exec(select(Song).where(Song.id == song_id))
+                direct_song = direct_result.first()
+                if direct_song:
+                    logger.info(f"Direct query - Song status: {direct_song.status}")
+                    logger.info(f"Direct query - Song title: {direct_song.title}")
+                else:
+                    logger.error(f"Direct query failed - song {song_id} not found")
+                
+                logger.info(f"Background verification completed successfully for song {song_id}")
+                
+            except Exception as session_error:
+                logger.error(f"Error in background verification session for song {song_id}: {session_error}")
+                await session.rollback()
+                raise
+                
+    except Exception as verification_error:
+        logger.error(f"Error during background verification for song {song_id}: {verification_error}")
+        # Song remains in PENDING status if verification fails
+
+async def run_verification_sync(session: AsyncSession, song_id: str, user_id: str):
+    """Synchronous verification function that runs in the same session"""
+    try:
+        logger.info(f"Sync verification started for song {song_id}")
+        
+        # Get song from database
+        song = await get_song_by_id(session, song_id, user_id)
+        if not song:
+            logger.error(f"Song {song_id} not found for sync verification")
+            return
+        
+        logger.info(f"Sync verification - Found song: {song.title}, current status: {song.status}")
+        
+        # Get user info
+        user_result = await session.exec(select(User).where(User.id == user_id))
+        user = user_result.first()
+        if not user:
+            logger.error(f"User {user_id} not found for sync verification")
+            return
+        
+        logger.info(f"Sync verification - Found user: {user.username}")
+        
+        # Extract nonce from encrypted file for decryption
+        try:
+            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            logger.info(f"Sync verification - Extracted nonce: {nonce[:20]}...")
+        except Exception as e:
+            logger.error(f"Sync verification - Failed to extract nonce: {e}")
+            return
+        
+        # Call AudD API with decryption support
+        try:
+            audd_result = await audd_service.recognize_song(
+                audio_url=song.file_path,
+                artist_name=user.username,
+                isrc=song.isrc,
+                encryption_key=song.encrypted_key,
+                nonce=nonce
+            )
+            logger.info(f"Sync verification - AudD API call completed successfully")
+        except Exception as e:
+            logger.error(f"Sync verification - Error calling AudD API: {e}")
+            return
+        
+        logger.info(f"Sync verification - AudD result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+        
+        # Update song status and AudD metadata based on verification result
+        try:
+            if audd_result.verified:
+                logger.info(f"Sync verification - Updating song {song_id} to VERIFIED status with AudD metadata")
+                statement = (
+                    update(Song)
+                    .where(Song.id == song_id, Song.user_id == user_id)
+                    .values(
+                        status=SongStatus.VERIFIED,
+                        audd_artist_name=audd_result.artist_name,
+                        audd_title=audd_result.title,
+                        audd_duration=audd_result.duration,
+                        audd_isrc=audd_result.isrc,
+                        verification_notes=f"✅ Sync verification via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
+                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                    )
+                )
+                result = await session.exec(statement)
+                logger.info(f"Sync verification - Update result: {result}")
+                logger.info(f"Sync verification - Song {song_id} automatically verified with AudD metadata populated")
+            elif audd_result.needs_review:
+                logger.info(f"Sync verification - Updating song {song_id} to FLAGGED status with AudD metadata")
+                statement = (
+                    update(Song)
+                    .where(Song.id == song_id, Song.user_id == user_id)
+                    .values(
+                        status=SongStatus.FLAGGED,
+                        audd_artist_name=audd_result.artist_name,
+                        audd_title=audd_result.title,
+                        audd_duration=audd_result.duration,
+                        audd_isrc=audd_result.isrc,
+                        verification_notes=f"⚠️ Sync verification via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                    )
+                )
+                result = await session.exec(statement)
+                logger.info(f"Sync verification - Update result: {result}")
+                logger.info(f"Sync verification - Song {song_id} flagged for review with AudD metadata populated")
+            else:
+                logger.info(f"Sync verification - Song {song_id} verification failed, keeping as pending")
+                # Create verification notes for failed verification
+                verification_notes = f"❌ Sync verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+                
+                # Update verification notes only
+                statement = (
+                    update(Song)
+                    .where(Song.id == song_id, Song.user_id == user_id)
+                    .values(
+                        verification_notes=verification_notes,
+                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                    )
+                )
+                await session.exec(statement)
+                await session.commit()
+        except Exception as update_error:
+            logger.error(f"Sync verification - Error updating song status: {update_error}")
+            raise
+        
+        logger.info(f"Sync verification completed successfully for song {song_id}")
+        
+    except Exception as verification_error:
+        logger.error(f"Sync verification - Error during verification for song {song_id}: {verification_error}")
+        raise
 
 # Helper to extract nonce from encrypted file
 def extract_nonce_from_encrypted_file(file_path: str) -> str:
@@ -49,6 +324,7 @@ def extract_nonce_from_encrypted_file(file_path: str) -> str:
 
 @router.post("/upload", response_model=SongResponse, status_code=status.HTTP_201_CREATED)
 async def upload_song(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: str = Form(...),
     isrc: Optional[str] = Form(None),
@@ -125,7 +401,7 @@ async def upload_song(
             # Use Cloudinary URL as file path
             cloud_path = cloud_url
             
-            # Create song record
+            # Create song record with PENDING status
             song = await create_song(
                 session=session,
                 user_id=current_user.id,
@@ -138,10 +414,108 @@ async def upload_song(
                 duration=processing_result['duration'],
                 isrc=isrc,
                 commercial_release=commercial_release,
-                status=SongStatus.PROCESSING
+                status=SongStatus.PENDING
             )
             
-
+            # Run verification only if commercial_release is YES
+            logger.info(f"Commercial release value: {commercial_release}")
+            logger.info(f"CommercialReleaseStatus.YES value: {CommercialReleaseStatus.YES}")
+            logger.info(f"Are they equal? {commercial_release == CommercialReleaseStatus.YES}")
+            
+            if commercial_release == CommercialReleaseStatus.YES:
+                logger.info("Commercial release is YES - running verification...")
+                try:
+                    # Get user info
+                    user_result = await session.exec(select(User).where(User.id == current_user.id))
+                    user = user_result.first()
+                    
+                    # Extract nonce from encrypted file for decryption
+                    nonce = extract_nonce_from_encrypted_file(song.file_path)
+                    logger.info(f"Extracted nonce: {nonce[:20]}...")
+                    
+                    # Call AudD API with decryption support
+                    audd_result = await audd_service.recognize_song(
+                        audio_url=song.file_path,
+                        artist_name=user.username,
+                        isrc=song.isrc,
+                        encryption_key=song.encrypted_key,
+                        nonce=nonce
+                    )
+                    logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+                    
+                    # Update song status and AudD metadata based on verification result
+                    if audd_result.verified:
+                        logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
+                        # Update both status and AudD metadata in one operation
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song.id, Song.user_id == current_user.id)
+                            .values(
+                                status=SongStatus.VERIFIED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        await session.exec(statement)
+                        await session.commit()
+                        logger.info(f"Song {song.id} automatically verified with AudD metadata populated")
+                    elif audd_result.needs_review:
+                        logger.info(f"Updating song {song.id} to FLAGGED status with AudD metadata")
+                        # Update both status and AudD metadata in one operation
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song.id, Song.user_id == current_user.id)
+                            .values(
+                                status=SongStatus.FLAGGED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        await session.exec(statement)
+                        await session.commit()
+                        logger.info(f"Song {song.id} flagged for review with AudD metadata populated")
+                    else:
+                        logger.info(f"Song {song.id} verification failed, keeping as pending")
+                        # Create verification notes for failed verification
+                        verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+                        
+                        # Update verification notes only
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song.id, Song.user_id == current_user.id)
+                            .values(
+                                verification_notes=verification_notes,
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        await session.exec(statement)
+                        await session.commit()
+                    
+                    # Verify the update worked
+                    updated_song = await get_song_by_id(session, song.id, current_user.id)
+                    if updated_song:
+                        logger.info(f"Final song status: {updated_song.status}")
+                    else:
+                        logger.error("Could not fetch updated song")
+                        
+                except Exception as e:
+                    logger.error(f"Verification failed: {e}")
+                    import traceback
+                    logger.error(f"Traceback: {traceback.format_exc()}")
+            else:
+                logger.info(f"Commercial release is {commercial_release} - skipping verification, keeping status as PENDING")
+            
+            # Ensure all changes are committed before returning
+            await session.commit()
+            logger.info("Final session commit completed before response")
             
             # Return song fields + nonce from processing_result
             response_data = song.dict()
@@ -276,6 +650,28 @@ async def update_song_metadata_endpoint(
         
         # Set status to PENDING after metadata update
         await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
+        
+        # Check if commercial_release was changed to YES and trigger verification
+        if metadata.commercial_release == CommercialReleaseStatus.YES:
+            logger.info(f"Commercial release changed to YES for song {song_id} - triggering verification")
+            try:
+                await run_verification_sync(session, song_id, current_user.id)
+                logger.info(f"Verification completed for song {song_id} after metadata update")
+                
+                # Force commit the session to ensure changes are persisted
+                await session.commit()
+                logger.info(f"Session committed after verification for song {song_id}")
+                
+                # Refetch the song to confirm the status was updated
+                updated_song = await get_song_by_id(session, song_id, current_user.id)
+                if updated_song:
+                    logger.info(f"Song {song_id} status after verification: {updated_song.status}")
+                else:
+                    logger.error(f"Could not refetch song {song_id} after verification")
+                    
+            except Exception as verification_error:
+                logger.error(f"Verification failed for song {song_id} after metadata update: {verification_error}")
+                # Don't fail the request, just log the error
         
         # Return updated song (refetch to get new status)
         song = await get_song_by_id(session, song_id, current_user.id)
@@ -511,25 +907,52 @@ async def verify_song_with_audd(
         
         logger.info(f"AudD verification result for song {song_id}: {audd_result}")
         
-        # Update song with verification results
-        await update_song_verification(
-            session, 
-            song_id, 
-            audd_result.verified, 
-            audd_result.needs_review,
-            verification_notes=f"AudD verification: {audd_result.artist_name} - {audd_result.title}"
-        )
-        
-        # Also update AudD metadata fields
-        await update_audd_metadata(
-            session=session,
-            song_id=song_id,
-            user_id=user.id, # Pass user.id for update_audd_metadata
-            audd_artist_name=audd_result.artist_name,
-            audd_title=audd_result.title,
-            audd_duration=audd_result.duration,
-            audd_isrc=audd_result.isrc
-        )
+        # Update song with verification results and AudD metadata in one operation
+        if audd_result.verified:
+            # Update both status and AudD metadata
+            statement = (
+                update(Song)
+                .where(Song.id == song_id, Song.user_id == user.id)
+                .values(
+                    status=SongStatus.VERIFIED,
+                    audd_artist_name=audd_result.artist_name,
+                    audd_title=audd_result.title,
+                    audd_duration=audd_result.duration,
+                    audd_isrc=audd_result.isrc,
+                    verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
+            )
+            await session.exec(statement)
+            await session.commit()
+            logger.info(f"Song {song_id} verified with AudD metadata populated")
+        elif audd_result.needs_review:
+            # Update both status and AudD metadata
+            statement = (
+                update(Song)
+                .where(Song.id == song_id, Song.user_id == user.id)
+                .values(
+                    status=SongStatus.FLAGGED,
+                    audd_artist_name=audd_result.artist_name,
+                    audd_title=audd_result.title,
+                    audd_duration=audd_result.duration,
+                    audd_isrc=audd_result.isrc,
+                    verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
+            )
+            await session.exec(statement)
+            await session.commit()
+            logger.info(f"Song {song_id} flagged for review with AudD metadata populated")
+        else:
+            # Keep as pending if verification failed
+            await update_song_verification(
+                session, 
+                song_id, 
+                audd_result.verified, 
+                audd_result.needs_review,
+                verification_notes=f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+            )
         
         return audd_result
                 
@@ -541,6 +964,122 @@ async def verify_song_with_audd(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error during song verification"
         )
+
+
+
+@router.post("/test-verification/{song_id}")
+async def test_verification(
+    song_id: str,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    """Test endpoint to manually trigger verification for debugging"""
+    try:
+        logger.info(f"Manual verification test for song {song_id}")
+        
+        # Get song from database
+        song = await get_song_by_id(session, song_id, current_user.id)
+        if not song:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Song not found"
+            )
+        
+        logger.info(f"Found song: {song.title}, status: {song.status}")
+        
+        # Extract nonce from encrypted file for decryption
+        try:
+            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            logger.info(f"Extracted nonce: {nonce}")
+        except Exception as e:
+            logger.error(f"Failed to extract nonce: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to extract nonce: {str(e)}"
+            )
+        
+        # Call AudD API for verification
+        try:
+            audd_result = await audd_service.recognize_song(
+                audio_url=song.file_path,
+                artist_name=current_user.username,
+                isrc=song.isrc,
+                encryption_key=song.encrypted_key,
+                nonce=nonce
+            )
+            logger.info(f"AudD API call completed: {audd_result}")
+        except Exception as e:
+            logger.error(f"Error calling AudD API: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error calling AudD API: {str(e)}"
+            )
+        
+        # Update song with verification results and AudD metadata in one operation
+        if audd_result.verified:
+            # Update both status and AudD metadata
+            statement = (
+                update(Song)
+                .where(Song.id == song_id, Song.user_id == current_user.id)
+                .values(
+                    status=SongStatus.VERIFIED,
+                    audd_artist_name=audd_result.artist_name,
+                    audd_title=audd_result.title,
+                    audd_duration=audd_result.duration,
+                    audd_isrc=audd_result.isrc,
+                    verification_notes=f"✅ Manual test verification via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
+            )
+            await session.exec(statement)
+            await session.commit()
+            logger.info(f"Song {song_id} manually verified with AudD metadata populated")
+        elif audd_result.needs_review:
+            # Update both status and AudD metadata
+            statement = (
+                update(Song)
+                .where(Song.id == song_id, Song.user_id == current_user.id)
+                .values(
+                    status=SongStatus.FLAGGED,
+                    audd_artist_name=audd_result.artist_name,
+                    audd_title=audd_result.title,
+                    audd_duration=audd_result.duration,
+                    audd_isrc=audd_result.isrc,
+                    verification_notes=f"⚠️ Manual test verification via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
+            )
+            await session.exec(statement)
+            await session.commit()
+            logger.info(f"Song {song_id} manually flagged for review with AudD metadata populated")
+        else:
+            # Keep as pending if verification failed
+            await update_song_verification(
+                session, 
+                song_id, 
+                audd_result.verified, 
+                audd_result.needs_review,
+                verification_notes=f"❌ Manual test verification failed via AudD API: Could not recognize song. Profile artist: {current_user.username}"
+            )
+            logger.info(f"Song {song_id} manual verification failed, keeping as pending")
+        
+        return {
+            "message": "Verification test completed",
+            "song_id": song_id,
+            "audd_result": audd_result.dict(),
+            "new_status": "VERIFIED" if audd_result.verified else "FLAGGED" if audd_result.needs_review else "PENDING"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in test verification for song {song_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Test verification failed: {str(e)}"
+        )
+
+
 
 
 

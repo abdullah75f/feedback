@@ -58,10 +58,7 @@ class Settings:
     FRONTEND_URL: str = _frontend_url
     
     # AudD API Configuration
-    _audd_api_key: Optional[str] = os.getenv("AUDD_API_KEY")
-    if not _audd_api_key:
-        raise ValueError("AUDD_API_KEY environment variable is required")
-    AUDD_API_KEY: str = _audd_api_key
+    AUDD_API_KEY: Optional[str] = os.getenv("AUDD_API_KEY")
     
     CORS_ORIGINS: list = ["*"]
 
