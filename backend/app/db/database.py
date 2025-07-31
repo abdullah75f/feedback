@@ -21,4 +21,10 @@ async_session = sessionmaker(
 
 async def get_db():
     async with async_session(bind=engine) as session:  # type: ignore
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
