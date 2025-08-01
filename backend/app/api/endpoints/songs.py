@@ -86,7 +86,7 @@ async def verify_song_background(song_id: str, user_id: str):
                 # Generate S3 URL and extract nonce from encrypted file for decryption (same as working endpoint)
                 try:
                     s3_url = generate_s3_url(song.s3_key)
-                    nonce = extract_nonce_from_encrypted_file(s3_url)
+                    nonce = extract_nonce_from_encrypted_file(song.s3_key)  # Use s3_key directly
                     logger.info(f"Extracted nonce: {nonce[:20]}...")
                 except Exception as e:
                     logger.error(f"Failed to extract nonce: {e}")
@@ -95,7 +95,7 @@ async def verify_song_background(song_id: str, user_id: str):
                 # Call AudD API with decryption support (same as working endpoint)
                 try:
                     audd_result = await audd_service.recognize_song(
-                        audio_url=s3_url,
+                        audio_url=s3_url,  # Pass S3 URL
                         artist_name=user.username,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
@@ -244,7 +244,9 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         # Generate S3 URL and extract nonce from encrypted file for decryption
         try:
             s3_url = generate_s3_url(song.s3_key)
-            nonce = extract_nonce_from_encrypted_file(s3_url)
+            logger.info(f"Sync verification - Using S3 key: {song.s3_key}")
+            logger.info(f"Sync verification - Generated S3 URL: {s3_url}")
+            nonce = extract_nonce_from_encrypted_file(song.s3_key)  # Use s3_key instead of s3_url
             logger.info(f"Sync verification - Extracted nonce: {nonce[:20]}...")
         except Exception as e:
             logger.error(f"Sync verification - Failed to extract nonce: {e}")
@@ -331,21 +333,25 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         raise
 
 # Helper to extract nonce from encrypted file
-def extract_nonce_from_encrypted_file(file_path: str) -> str:
-    if file_path.startswith('http://') or file_path.startswith('https://'):
-        # Download the first 12 bytes from the remote file
-        response = requests.get(file_path, stream=True)
-        response.raise_for_status()
-        nonce_bytes = b''
-        for chunk in response.iter_content(12):
-            nonce_bytes += chunk
-            if len(nonce_bytes) >= 12:
-                nonce_bytes = nonce_bytes[:12]
-                break
-    else:
-        with open(file_path, 'rb') as f:
-            nonce_bytes = f.read(12)
-    return binascii.hexlify(nonce_bytes).decode()
+def extract_nonce_from_encrypted_file(s3_key: str) -> str:
+    """Extract nonce from encrypted file using boto3"""
+    try:
+        import boto3
+        s3_client = boto3.client('s3')
+        bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+        
+        # Download first 12 bytes (nonce) from S3
+        response = s3_client.get_object(Bucket=bucket_name, Key=s3_key, Range='bytes=0-11')
+        nonce_bytes = response['Body'].read()
+        
+        if len(nonce_bytes) != 12:
+            raise ValueError(f"Expected 12 bytes for nonce, got {len(nonce_bytes)}")
+            
+        return binascii.hexlify(nonce_bytes).decode()
+        
+    except Exception as e:
+        logger.error(f"Error extracting nonce from S3: {e}")
+        raise
 
 @router.post("/upload", response_model=SongResponse, status_code=status.HTTP_201_CREATED)
 async def upload_song(
@@ -441,10 +447,17 @@ async def upload_song(
                 status=SongStatus.PENDING
             )
             
+            logger.info(f"Created song with S3 key: {song.s3_key}")
+            logger.info(f"Expected file hash: {processing_result['file_hash']}")
+            logger.info(f"File name: {file.filename}")
+            
             # Run verification only if commercial_release is YES
             logger.info(f"Commercial release value: {commercial_release}")
+            logger.info(f"Commercial release type: {type(commercial_release)}")
             logger.info(f"CommercialReleaseStatus.YES value: {CommercialReleaseStatus.YES}")
+            logger.info(f"CommercialReleaseStatus.YES type: {type(CommercialReleaseStatus.YES)}")
             logger.info(f"Are they equal? {commercial_release == CommercialReleaseStatus.YES}")
+            logger.info(f"String comparison: {str(commercial_release) == 'yes'}")
             
             if commercial_release == CommercialReleaseStatus.YES:
                 logger.info("Commercial release is YES - running verification...")
@@ -457,10 +470,17 @@ async def upload_song(
                     s3_url = generate_s3_url(song.s3_key)
                     
                     # Extract nonce from encrypted file for decryption
-                    nonce = extract_nonce_from_encrypted_file(s3_url)
+                    nonce = extract_nonce_from_encrypted_file(song.s3_key)  # Use s3_key instead of s3_url
                     logger.info(f"Extracted nonce: {nonce[:20]}...")
                     
                     # Call AudD API with decryption support
+                    try:
+                        from app.services.audd_service import audd_service
+                        logger.info("AudD service imported successfully")
+                    except Exception as import_error:
+                        logger.error(f"Failed to import AudD service: {import_error}")
+                        raise
+                    
                     audd_result = await audd_service.recognize_song(
                         audio_url=s3_url,
                         artist_name=user.username,
@@ -999,7 +1019,7 @@ async def verify_song_with_audd(
         # Generate S3 URL and extract nonce from encrypted file for decryption
         try:
             s3_url = generate_s3_url(song.s3_key)
-            nonce = extract_nonce_from_encrypted_file(s3_url)
+            nonce = extract_nonce_from_encrypted_file(song.s3_key)  # Use s3_key directly
             logger.info(f"Extracted nonce: {nonce}")
         except Exception as e:
             logger.error(f"Failed to extract nonce: {e}")
@@ -1018,7 +1038,7 @@ async def verify_song_with_audd(
         # Compare against username instead of artist_band_name
         try:
             audd_result = await audd_service.recognize_song(
-                audio_url=audio_url,
+                audio_url=s3_url,  # Pass S3 URL
                 artist_name=user.username,  # Use username for comparison
                 isrc=song.isrc,
                 encryption_key=encryption_key,
@@ -1206,6 +1226,8 @@ async def test_verification(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Test verification failed: {str(e)}"
         )
+
+
 
 
 
