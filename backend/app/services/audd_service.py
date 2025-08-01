@@ -5,6 +5,7 @@ import asyncio
 import tempfile
 import binascii
 import requests
+import boto3
 from typing import Optional, Dict, Any
 from app.schemas.song import AudDMetadataResponse
 from app.core.config import settings
@@ -17,6 +18,14 @@ class AudDService:
         self.api_key = settings.AUDD_API_KEY
         self.base_url = "https://api.audd.io/"
         
+        # Initialize S3 client for direct file access
+        self.s3_client = boto3.client(
+            's3',
+            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            region_name=os.getenv("AWS_S3_REGION", "us-east-1")
+        )
+        
         # Log API key status (masked for security)
         if self.api_key:
             masked_key = self.api_key[:8] + "..." + self.api_key[-4:] if len(self.api_key) > 12 else "***"
@@ -26,10 +35,10 @@ class AudDService:
     
     def _decrypt_audio_file(self, encrypted_url: str, encryption_key: str, nonce: str) -> Optional[str]:
         """
-        Download and decrypt an encrypted audio file
+        Download and decrypt an encrypted audio file from S3
         
         Args:
-            encrypted_url: URL to the encrypted file
+            encrypted_url: S3 URL to the encrypted file
             encryption_key: Hex string of the AES key
             nonce: Hex string of the nonce
             
@@ -37,15 +46,35 @@ class AudDService:
             Path to temporary decrypted file, or None if decryption fails
         """
         try:
-            logger.info(f"Downloading encrypted file from: {encrypted_url}")
+            logger.info(f"Downloading encrypted file from S3: {encrypted_url}")
             
-            # Download the encrypted file
-            response = requests.get(encrypted_url, stream=True)
-            response.raise_for_status()
+            # Extract S3 key from URL
+            bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+            region = os.getenv("AWS_S3_REGION")
+            if not region:
+                logger.error("AWS_S3_REGION environment variable is required")
+                return None
+            s3_domain = f"{bucket_name}.s3.{region}.amazonaws.com"
             
-            # Read the encrypted data
-            encrypted_data = response.content
-            logger.info(f"Downloaded {len(encrypted_data)} bytes of encrypted data")
+            if s3_domain in encrypted_url:
+                s3_key = encrypted_url.split(f"{s3_domain}/")[1]
+            else:
+                logger.error(f"Invalid S3 URL format. Expected domain: {s3_domain}")
+                return None
+            
+            # Download the encrypted file directly from S3
+            try:
+                response = self.s3_client.get_object(Bucket=bucket_name, Key=s3_key)
+                encrypted_data = response['Body'].read()
+                logger.info(f"Downloaded {len(encrypted_data)} bytes of encrypted data from S3")
+            except Exception as s3_error:
+                logger.error(f"Failed to download from S3: {s3_error}")
+                # Fallback to HTTP request for backward compatibility
+                logger.info("Falling back to HTTP request...")
+                response = requests.get(encrypted_url, stream=True)
+                response.raise_for_status()
+                encrypted_data = response.content
+                logger.info(f"Downloaded {len(encrypted_data)} bytes via HTTP fallback")
             
             # Convert hex strings back to bytes
             key_bytes = binascii.unhexlify(encryption_key)

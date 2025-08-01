@@ -1,5 +1,5 @@
 // API Configuration
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ;
+const API_BASE_URL = ''; // Use relative URLs for proxy
 
 // API utility for authentication endpoints
 

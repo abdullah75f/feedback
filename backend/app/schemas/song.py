@@ -57,7 +57,7 @@ class SongResponse(BaseModel):
     title: str
     file_name: str
     file_size: int
-    file_path: str
+    file_path: str  # Generated dynamically from S3 key
     encrypted_key: str  # hex string
     nonce: str          # hex string (AES-GCM IV)
     duration: Optional[float]

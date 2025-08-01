@@ -1,5 +1,5 @@
 from sqlmodel import SQLModel, Field, Relationship
-from typing import Optional, List
+from typing import Optional, List, Union
 from datetime import datetime, timezone
 import enum
 import uuid

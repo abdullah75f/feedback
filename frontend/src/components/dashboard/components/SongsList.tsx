@@ -155,6 +155,8 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
   const isMobile = useIsMobile();
 
   const loadSongs = async () => {
@@ -219,58 +221,42 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   };
 
   const handlePlay = async (song: Song & { nonce?: string }) => {
-    if (!song.file_path) {
-      alert('No audio file path found for this song.');
-      console.error('Song object missing file_path:', song);
-      return;
-    }
-    if (!song.encrypted_key || !song.nonce) {
-      alert('Missing AES-GCM key or nonce for this song.');
-      console.error('Song object missing encrypted_key or nonce:', song);
-      return;
-    }
     try {
       console.log('handlePlay called for song:', song);
-      // 1. Fetch the encrypted file as ArrayBuffer
-      const response = await fetch(song.file_path);
-      const encryptedBuffer = await response.arrayBuffer();
-      console.log('Fetched encrypted data:', encryptedBuffer.byteLength);
-
-      // 2. Extract nonce and ciphertext
-      const nonce = hexToUint8Array(song.nonce);
-      const keyBytes = hexToUint8Array(song.encrypted_key);
-      const ciphertext = new Uint8Array(encryptedBuffer).slice(12); // skip first 12 bytes (nonce)
-      const iv = new Uint8Array(encryptedBuffer).slice(0, 12);
-      // 3. Import the key
-      const cryptoKey = await window.crypto.subtle.importKey(
-        'raw',
-        keyBytes,
-        { name: 'AES-GCM' },
-        false,
-        ['decrypt']
-      );
-      // 4. Decrypt
-      let decryptedBuffer;
-      try {
-        decryptedBuffer = await window.crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv },
-          cryptoKey,
-          ciphertext
-        );
-      } catch (decryptionError: any) {
-        console.error('AES-GCM decryption error:', decryptionError);
-        alert('AES-GCM decryption failed: ' + (decryptionError.message || decryptionError));
-        return;
+      
+      // Use our backend endpoint to stream the decrypted audio
+      const token = localStorage.getItem('access_token');
+      console.log('Using token:', token ? token.substring(0, 20) + '...' : 'null');
+      console.log('Full token:', token);
+      
+      const response = await fetch(`/api/v1/songs/${song.id}/audio`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      
+      console.log('Response status:', response.status);
+      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
-      const decryptedBytes = new Uint8Array(decryptedBuffer);
-      // Diagnostic logging
-      console.log('Decrypted bytes:', decryptedBytes.slice(0, 16));
-      console.log('Decrypted bytes (as hex):', Array.from(decryptedBytes.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' '));
-      // 5. Create a data URL and set it in state for playback
-      const base64Audio = uint8ToBase64(decryptedBytes);
-      const dataUrl = `data:audio/mpeg;base64,${base64Audio}`;
-      setAudioUrl(dataUrl);
+      
+      // Get the audio blob
+      const audioBlob = await response.blob();
+      console.log('Audio blob size:', audioBlob.size, 'bytes');
+      console.log('Audio blob type:', audioBlob.type);
+      
+      // Create a URL for the blob
+      const audioUrl = URL.createObjectURL(audioBlob);
+      setAudioUrl(audioUrl);
       setPlayingSongId(song.id);
+      
+      // Reset duration
+      setAudioDuration(0);
+      
+      console.log('Audio loaded successfully from backend endpoint');
     } catch (err: any) {
       console.error('Playback error:', err);
       alert('Failed to play audio: ' + (err.message || err));
@@ -299,10 +285,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  const formatFileSize = (bytes: number) => {
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(1)}`;
-  };
+
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -548,7 +531,25 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                 {/* Audio Player */}
                 {playingSongId === song.id && audioUrl && (
                   <div className="mt-3 pt-3 border-t border-gray-100">
-                    <audio controls autoPlay src={audioUrl} className="w-full" />
+                    <audio 
+                      ref={setAudioRef}
+                      controls 
+                      src={audioUrl} 
+                      className="w-full"
+                      onLoadedMetadata={(e) => {
+                        const audio = e.target as HTMLAudioElement;
+                        console.log('Audio loaded, duration:', audio.duration);
+                        setAudioDuration(audio.duration);
+                      }}
+                      onError={(e) => {
+                        const audio = e.target as HTMLAudioElement;
+                        console.error('Audio error:', audio.error);
+                        console.error('Audio error details:', {
+                          code: audio.error?.code,
+                          message: audio.error?.message
+                        });
+                      }}
+                    />
                   </div>
                 )}
               </div>

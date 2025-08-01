@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, BackgroundTasks
+from fastapi.responses import StreamingResponse
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import select, update
 from app.db.database import get_db
@@ -16,7 +17,7 @@ from app.crud.song import (
 )
 from app.services.audio_service import audio_service
 from app.services.audd_service import audd_service
-from app.services.cloudinary_service import cloudinary_service
+from app.services.s3_service import s3_service  # Replaced Cloudinary with S3
 import tempfile
 import os
 import logging
@@ -25,8 +26,30 @@ import json
 import binascii
 import requests
 from datetime import datetime, timezone
+import os
+import io
+import boto3
 
 from pydantic import BaseModel
+
+def generate_s3_url(s3_key: str) -> str:
+    """Generate S3 URL from key using environment variables"""
+    bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+    
+    if not bucket_name:
+        raise ValueError("AWS_S3_BUCKET_NAME environment variable is required")
+    
+    # Use boto3 to automatically detect the bucket region
+    try:
+        s3_client = boto3.client('s3')
+        bucket_location = s3_client.get_bucket_location(Bucket=bucket_name)
+        region = bucket_location['LocationConstraint'] or 'us-east-1'  # us-east-1 is default
+        logger.info(f"Detected S3 bucket region: {region}")
+    except Exception as e:
+        logger.warning(f"Could not detect bucket region, using eu-north-1 as fallback: {e}")
+        region = "eu-north-1"  # Fallback to known region
+    
+    return f"https://{bucket_name}.s3.{region}.amazonaws.com/{s3_key}"
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -60,9 +83,10 @@ async def verify_song_background(song_id: str, user_id: str):
                 
                 logger.info(f"Found user: {user.username}")
                 
-                # Extract nonce from encrypted file for decryption (same as working endpoint)
+                # Generate S3 URL and extract nonce from encrypted file for decryption (same as working endpoint)
                 try:
-                    nonce = extract_nonce_from_encrypted_file(song.file_path)
+                    s3_url = generate_s3_url(song.s3_key)
+                    nonce = extract_nonce_from_encrypted_file(s3_url)
                     logger.info(f"Extracted nonce: {nonce[:20]}...")
                 except Exception as e:
                     logger.error(f"Failed to extract nonce: {e}")
@@ -71,7 +95,7 @@ async def verify_song_background(song_id: str, user_id: str):
                 # Call AudD API with decryption support (same as working endpoint)
                 try:
                     audd_result = await audd_service.recognize_song(
-                        audio_url=song.file_path,
+                        audio_url=s3_url,
                         artist_name=user.username,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
@@ -217,9 +241,10 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         
         logger.info(f"Sync verification - Found user: {user.username}")
         
-        # Extract nonce from encrypted file for decryption
+        # Generate S3 URL and extract nonce from encrypted file for decryption
         try:
-            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
             logger.info(f"Sync verification - Extracted nonce: {nonce[:20]}...")
         except Exception as e:
             logger.error(f"Sync verification - Failed to extract nonce: {e}")
@@ -228,7 +253,7 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         # Call AudD API with decryption support
         try:
             audd_result = await audd_service.recognize_song(
-                audio_url=song.file_path,
+                audio_url=s3_url,
                 artist_name=user.username,
                 isrc=song.isrc,
                 encryption_key=song.encrypted_key,
@@ -381,8 +406,8 @@ async def upload_song(
                     detail=f"Audio processing failed: {processing_message}"
                 )
             
-            # Upload to Cloudinary
-            upload_success, cloud_url, cloud_data = cloudinary_service.upload_file(
+            # Upload to S3
+            upload_success, cloud_url, cloud_data = s3_service.upload_file(
                 processing_result['encrypted_path'],
                 current_user.id,
                 f"{processing_result['file_hash']}.mp3"
@@ -395,10 +420,10 @@ async def upload_song(
             if not upload_success:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to upload file to cloud storage"
+                    detail="Failed to upload file to S3 storage"
                 )
             
-            # Use Cloudinary URL as file path
+            # Use S3 URL as file path
             cloud_path = cloud_url
             
             # Create song record with PENDING status
@@ -407,8 +432,7 @@ async def upload_song(
                 user_id=current_user.id,
                 file_name=file.filename,
                 file_size=processing_result['original_size'],
-                file_path=cloud_path,
-                cloudinary_public_id=cloud_data.get('public_id'),
+                s3_key=cloud_data.get('public_id'),  # Store S3 key instead of URL
                 encrypted_key=processing_result['encryption_key'],
                 title=title,
                 duration=processing_result['duration'],
@@ -429,13 +453,16 @@ async def upload_song(
                     user_result = await session.exec(select(User).where(User.id == current_user.id))
                     user = user_result.first()
                     
+                    # Generate S3 URL from key for AudD service
+                    s3_url = generate_s3_url(song.s3_key)
+                    
                     # Extract nonce from encrypted file for decryption
-                    nonce = extract_nonce_from_encrypted_file(song.file_path)
+                    nonce = extract_nonce_from_encrypted_file(s3_url)
                     logger.info(f"Extracted nonce: {nonce[:20]}...")
                     
                     # Call AudD API with decryption support
                     audd_result = await audd_service.recognize_song(
-                        audio_url=song.file_path,
+                        audio_url=s3_url,
                         artist_name=user.username,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
@@ -517,8 +544,10 @@ async def upload_song(
             await session.commit()
             logger.info("Final session commit completed before response")
             
-            # Return song fields + nonce from processing_result
+            # Generate S3 URL and return song fields + nonce from processing_result
+            s3_url = generate_s3_url(song.s3_key)
             response_data = song.dict()
+            response_data['file_path'] = s3_url
             response_data['nonce'] = processing_result['nonce']
             return response_data
             
@@ -559,10 +588,13 @@ async def get_songs(
         response_songs = []
         for song in songs:
             try:
-                nonce = extract_nonce_from_encrypted_file(song.file_path)
+                # Generate S3 URL from key
+                s3_url = generate_s3_url(song.s3_key)
+                nonce = extract_nonce_from_encrypted_file(s3_url)
             except Exception:
                 nonce = ""
             song_dict = song.dict()
+            song_dict['file_path'] = s3_url  # Add generated URL
             song_dict['nonce'] = nonce
             response_songs.append(song_dict)
         return SongListResponse(
@@ -574,6 +606,93 @@ async def get_songs(
         
     except Exception as e:
         logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
+
+@router.get("/{song_id}/audio")
+async def stream_audio(
+    song_id: str,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    """Stream decrypted audio file for playback"""
+    try:
+        # Get song from database
+        song = await get_song_by_id(session, song_id, current_user.id)
+        if not song:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Song not found"
+            )
+        
+        # Generate S3 URL
+        s3_url = generate_s3_url(song.s3_key)
+        
+        # Download and decrypt the audio file
+        try:
+            logger.info(f"Streaming audio for song {song_id}, S3 key: {song.s3_key}")
+            
+            # Download encrypted file from S3 using boto3
+            s3_client = boto3.client('s3')
+            bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+            
+            response = s3_client.get_object(Bucket=bucket_name, Key=song.s3_key)
+            encrypted_data = response['Body'].read()
+            
+            logger.info(f"Downloaded {len(encrypted_data)} bytes from S3")
+            
+            # Extract nonce (first 12 bytes)
+            nonce = encrypted_data[:12]
+            encrypted_audio = encrypted_data[12:]
+            
+            logger.info(f"Extracted nonce: {binascii.hexlify(nonce).decode()}")
+            logger.info(f"Encrypted audio size: {len(encrypted_audio)} bytes")
+            
+            # Decrypt the audio
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            from cryptography.hazmat.primitives import hashes
+            from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+            
+            # Convert hex key to bytes
+            key_bytes = binascii.unhexlify(song.encrypted_key)
+            logger.info(f"Using encryption key: {song.encrypted_key[:20]}...")
+            
+            # Create AESGCM cipher
+            cipher = AESGCM(key_bytes)
+            
+            # Decrypt the audio
+            decrypted_audio = cipher.decrypt(nonce, encrypted_audio, None)
+            logger.info(f"Decrypted audio size: {len(decrypted_audio)} bytes")
+            
+            # Create streaming response
+            audio_stream = io.BytesIO(decrypted_audio)
+            audio_stream.seek(0)
+            
+            return StreamingResponse(
+                audio_stream,
+                media_type="audio/mpeg",
+                headers={
+                    "Content-Disposition": f"inline; filename={song.file_name}",
+                    "Content-Length": str(len(decrypted_audio))
+                }
+            )
+            
+        except Exception as e:
+            logger.error(f"Error streaming audio for song {song_id}: {e}")
+            logger.error(f"Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"Traceback: {traceback.format_exc()}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to stream audio file: {str(e)}"
+            )
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in stream_audio for song {song_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error"
@@ -594,14 +713,16 @@ async def get_song(
                 detail="Song not found"
             )
         
-        # Extract nonce from encrypted file
+        # Generate S3 URL and extract nonce from encrypted file
         try:
-            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
         except Exception:
             nonce = ""
         
-        # Create response with nonce
+        # Create response with nonce and generated URL
         response_data = song.dict()
+        response_data['file_path'] = s3_url
         response_data['nonce'] = nonce
         return response_data
         
@@ -675,9 +796,14 @@ async def update_song_metadata_endpoint(
         
         # Return updated song (refetch to get new status)
         song = await get_song_by_id(session, song_id, current_user.id)
-        # Extract nonce from encrypted file
-        nonce = extract_nonce_from_encrypted_file(song.file_path)
+        # Generate S3 URL and extract nonce from encrypted file
+        try:
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
+        except Exception:
+            nonce = ""
         response_data = song.dict()
+        response_data['file_path'] = s3_url
         response_data['nonce'] = nonce
         return response_data
         
@@ -727,8 +853,8 @@ async def reupload_song(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Audio processing failed: {processing_message}"
                 )
-            # Upload to Cloudinary
-            upload_success, cloud_url, cloud_data = cloudinary_service.upload_file(
+            # Upload to S3
+            upload_success, cloud_url, cloud_data = s3_service.upload_file(
                 processing_result['encrypted_path'],
                 current_user.id,
                 f"{processing_result['file_hash']}.mp3"
@@ -739,22 +865,23 @@ async def reupload_song(
             if not upload_success:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to upload file to cloud storage"
+                    detail="Failed to upload file to S3 storage"
                 )
-            # Use Cloudinary URL as file path
+            # Use S3 URL as file path
             cloud_path = cloud_url
             # Update song record with new file info, set status to PENDING, but keep existing metadata
             await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
             # Update file info
             song.file_name = file.filename
             song.file_size = processing_result['original_size']
-            song.file_path = cloud_path
-            song.cloudinary_public_id = cloud_data.get('public_id')
+            song.s3_key = cloud_data.get('public_id')
             song.encrypted_key = processing_result['encryption_key']
             song.duration = processing_result['duration']
             await session.commit()
-            # Return song fields + nonce, but require metadata update on frontend
+            # Generate S3 URL and return song fields + nonce, but require metadata update on frontend
+            s3_url = generate_s3_url(song.s3_key)
             response_data = song.dict()
+            response_data['file_path'] = s3_url
             response_data['nonce'] = processing_result['nonce']
             response_data['require_metadata_update'] = True
             return response_data
@@ -786,10 +913,9 @@ async def delete_song_endpoint(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found"
             )
-        if song.cloudinary_public_id:
-            from app.services.cloudinary_service import cloudinary_service
-            logger.info(f"Deleting file from Cloudinary: {song.cloudinary_public_id}")
-            cloudinary_service.delete_file(song.cloudinary_public_id)
+        if song.s3_key:
+            logger.info(f"Deleting file from S3: {song.s3_key}")
+            s3_service.delete_file(song.s3_key)
         success = await delete_song(session, song_id, current_user.id)
         if not success:
             logger.error(f"Failed to delete song {song_id} from DB for user {current_user.id}")
@@ -870,9 +996,10 @@ async def verify_song_with_audd(
         
         logger.info(f"Found user: {user.email}, username: {user.username}, artist_name: {user.artist_band_name}")
         
-        # Extract nonce from encrypted file for decryption
+        # Generate S3 URL and extract nonce from encrypted file for decryption
         try:
-            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
             logger.info(f"Extracted nonce: {nonce}")
         except Exception as e:
             logger.error(f"Failed to extract nonce: {e}")
@@ -881,8 +1008,8 @@ async def verify_song_with_audd(
                 detail="Failed to extract nonce from encrypted file"
             )
         
-        # Use the Cloudinary URL and decryption details for AudD API
-        audio_url = song.file_path
+        # Use the S3 URL and decryption details for AudD API
+        audio_url = s3_url
         encryption_key = song.encrypted_key
         logger.info(f"Using audio URL for AudD: {audio_url}")
         logger.info(f"Using encryption key: {encryption_key[:8]}...{encryption_key[-4:]}")
@@ -987,9 +1114,10 @@ async def test_verification(
         
         logger.info(f"Found song: {song.title}, status: {song.status}")
         
-        # Extract nonce from encrypted file for decryption
+        # Generate S3 URL and extract nonce from encrypted file for decryption
         try:
-            nonce = extract_nonce_from_encrypted_file(song.file_path)
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
             logger.info(f"Extracted nonce: {nonce}")
         except Exception as e:
             logger.error(f"Failed to extract nonce: {e}")
@@ -1001,7 +1129,7 @@ async def test_verification(
         # Call AudD API for verification
         try:
             audd_result = await audd_service.recognize_song(
-                audio_url=song.file_path,
+                audio_url=s3_url,
                 artist_name=current_user.username,
                 isrc=song.isrc,
                 encryption_key=song.encrypted_key,
