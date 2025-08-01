@@ -6,6 +6,7 @@ import tempfile
 import binascii
 import requests
 import boto3
+import re
 from typing import Optional, Dict, Any
 from app.schemas.song import AudDMetadataResponse
 from app.core.config import settings
@@ -33,12 +34,12 @@ class AudDService:
         else:
             logger.warning("AudD API key not found in environment variables - verification will be disabled")
     
-    def _decrypt_audio_file(self, encrypted_url: str, encryption_key: str, nonce: str) -> Optional[str]:
+    def _decrypt_audio_file(self, audio_url: str, encryption_key: str, nonce: str) -> Optional[str]:
         """
         Download and decrypt an encrypted audio file from S3
         
         Args:
-            encrypted_url: S3 URL to the encrypted file
+            audio_url: S3 URL or S3 key of the encrypted file
             encryption_key: Hex string of the AES key
             nonce: Hex string of the nonce
             
@@ -46,21 +47,26 @@ class AudDService:
             Path to temporary decrypted file, or None if decryption fails
         """
         try:
-            logger.info(f"Downloading encrypted file from S3: {encrypted_url}")
+            logger.info(f"Downloading encrypted file from S3: {audio_url}")
             
-            # Extract S3 key from URL
             bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
-            region = os.getenv("AWS_S3_REGION")
-            if not region:
-                logger.error("AWS_S3_REGION environment variable is required")
+            if not bucket_name:
+                logger.error("AWS_S3_BUCKET_NAME environment variable is required")
                 return None
-            s3_domain = f"{bucket_name}.s3.{region}.amazonaws.com"
             
-            if s3_domain in encrypted_url:
-                s3_key = encrypted_url.split(f"{s3_domain}/")[1]
+            # Determine if audio_url is a full URL or just an S3 key
+            if audio_url.startswith('http'):
+                # Extract S3 key from URL
+                region = os.getenv("AWS_S3_REGION", "us-east-1")
+                s3_domain = f"{bucket_name}.s3.{region}.amazonaws.com"
+                if s3_domain in audio_url:
+                    s3_key = audio_url.split(f"{s3_domain}/")[1]
+                else:
+                    logger.error(f"Invalid S3 URL format. Expected domain: {s3_domain}")
+                    return None
             else:
-                logger.error(f"Invalid S3 URL format. Expected domain: {s3_domain}")
-                return None
+                # audio_url is already an S3 key
+                s3_key = audio_url
             
             # Download the encrypted file directly from S3
             try:
@@ -69,12 +75,7 @@ class AudDService:
                 logger.info(f"Downloaded {len(encrypted_data)} bytes of encrypted data from S3")
             except Exception as s3_error:
                 logger.error(f"Failed to download from S3: {s3_error}")
-                # Fallback to HTTP request for backward compatibility
-                logger.info("Falling back to HTTP request...")
-                response = requests.get(encrypted_url, stream=True)
-                response.raise_for_status()
-                encrypted_data = response.content
-                logger.info(f"Downloaded {len(encrypted_data)} bytes via HTTP fallback")
+                return None
             
             # Convert hex strings back to bytes
             key_bytes = binascii.unhexlify(encryption_key)
@@ -119,6 +120,8 @@ class AudDService:
             audio_file_path: Path to local audio file (alternative method)
             artist_name: Artist name from the logged-in user's profile
             isrc: ISRC code if available
+            encryption_key: Hex string of the AES key
+            nonce: Hex string of the nonce
             
         Returns:
             AudDMetadataResponse with verification status and metadata
@@ -150,8 +153,6 @@ class AudDService:
                     logger.error("Failed to decrypt audio file")
                     return self._get_fallback_response(artist_name, isrc)
                 logger.info(f"Successfully decrypted audio file: {decrypted_file_path}")
-            elif audio_url and encryption_key and nonce is None:
-                logger.info("Skipping decryption (no nonce provided) - using direct URL")
             
             async with aiohttp.ClientSession() as session:
                 data = aiohttp.FormData()
@@ -342,7 +343,6 @@ class AudDService:
                 normalized = normalized[len(prefix):]
         
         # Remove punctuation and extra spaces
-        import re
         normalized = re.sub(r'[^\w\s]', '', normalized)
         normalized = re.sub(r'\s+', ' ', normalized).strip()
         

@@ -124,8 +124,6 @@ class AudioProcessingService:
                 return False, {}, validation_message
             # Get duration
             duration = self.get_audio_duration(file_path)
-            # Generate file hash
-            file_hash = self.generate_file_hash(file_path)
             # Create temporary output path
             temp_output = tempfile.NamedTemporaryFile(suffix='.mp3', delete=False)
             temp_output.close()
@@ -146,6 +144,8 @@ class AudioProcessingService:
             os.unlink(temp_output.name)
             if not encrypt_success:
                 return False, {}, "Failed to encrypt file"
+            # Generate file hash from encrypted file (this is what gets stored in S3)
+            file_hash = self.generate_file_hash(encrypted_path)
             # Return processing results
             processing_result = {
                 'duration': duration,
