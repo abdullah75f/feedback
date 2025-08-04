@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
 
 // Import types
@@ -15,12 +16,32 @@ import { BottomNavigation } from './components/BottomNavigation';
 // Import icons
 import { UserIcon } from './icons/NavigationIcons';
 
+// Import API functions
+import { logoutUser } from '../../api/api';
+
 // Import sample data
 import { sampleSetHistory } from './data/sampleData';
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabType>('upload');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const handleSongUploaded = (song: Song) => {
     // Trigger refresh of songs list immediately with a small delay
@@ -39,6 +60,17 @@ export default function Dashboard() {
     setRefreshTrigger(prev => prev + 1);
   };
 
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+      navigate('/signin');
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Still navigate to signin even if logout fails
+      navigate('/signin');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {/* Header */}
@@ -47,9 +79,28 @@ export default function Dashboard() {
           <img src={logo} alt="Feedback Logo" className="w-8 h-8 md:w-10 md:h-10" />
           <h1 className="text-lg md:text-xl font-semibold text-gray-900">Artist Dashboard</h1>
         </div>
-        <button className="rounded-full bg-gray-100 p-2 hover:bg-gray-200 transition-colors">
-          <UserIcon />
-        </button>
+        
+        {/* User Menu */}
+        <div className="relative" ref={userMenuRef}>
+          <button 
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            className="rounded-full bg-gray-100 p-2 hover:bg-gray-200 transition-colors"
+          >
+            <UserIcon />
+          </button>
+          
+          {/* Dropdown Menu */}
+          {showUserMenu && (
+            <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-20">
+              <button
+                onClick={handleLogout}
+                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+              >
+                Sign Out
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       {/* Tab Navigation */}

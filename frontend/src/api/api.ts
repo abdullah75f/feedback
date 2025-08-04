@@ -66,6 +66,30 @@ export async function googleAuthCallback(code: string) {
   return { ok: response.ok, data: result };
 }
 
+// Logout function
+export async function logoutUser() {
+  try {
+    const token = localStorage.getItem('access_token');
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    
+    // Clear local storage regardless of response
+    localStorage.removeItem('access_token');
+    
+    const result = await response.json();
+    return { ok: response.ok, data: result };
+  } catch (error) {
+    // Clear local storage even if request fails
+    localStorage.removeItem('access_token');
+    return { ok: false, data: { detail: 'Logout completed locally' } };
+  }
+}
+
 // Song API functions
 export async function uploadSong(
   file: File,
