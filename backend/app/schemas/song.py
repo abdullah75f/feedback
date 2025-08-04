@@ -51,6 +51,23 @@ class SongMetadataUpdate(BaseModel):
             return cleaned
         return v
 
+    @validator('commercial_release', pre=True)
+    def validate_commercial_release(cls, v):
+        if v is not None:
+            if isinstance(v, str):
+                v = v.lower()
+                if v == 'yes':
+                    return CommercialReleaseStatus.YES
+                elif v == 'no':
+                    return CommercialReleaseStatus.NO
+                else:
+                    raise ValueError('commercial_release must be "yes" or "no"')
+            elif isinstance(v, CommercialReleaseStatus):
+                return v
+            else:
+                raise ValueError('commercial_release must be "yes" or "no"')
+        return v
+
 # Response Schemas
 class SongResponse(BaseModel):
     id: str
