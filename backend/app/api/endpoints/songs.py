@@ -13,7 +13,7 @@ from app.schemas.song import (
 from app.crud.song import (
     create_song, get_songs_by_user, get_song_by_id, update_song_metadata,
     update_song_status, update_audd_metadata, delete_song, check_duplicate_isrc,
-    get_user_upload_stats, update_song_verification
+    check_duplicate_audd_isrc, get_duplicate_audd_isrc_info, get_user_upload_stats, update_song_verification
 )
 from app.services.audio_service import audio_service
 from app.services.audd_service import audd_service
@@ -108,6 +108,44 @@ async def verify_song_background(song_id: str, user_id: str):
                 
                 logger.info(f"AudD API result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
                 logger.info(f"Full AudD result: {audd_result}")
+                
+                # Store AudD metadata first
+                update_statement = (
+                    update(Song)
+                    .where(Song.id == song_id, Song.user_id == user_id)
+                    .values(
+                        audd_artist_name=audd_result.artist_name,
+                        audd_title=audd_result.title,
+                        audd_duration=audd_result.duration,
+                        audd_isrc=audd_result.isrc,
+                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                    )
+                )
+                await session.exec(update_statement)
+                await session.commit()
+                
+                # Check for duplicate audd_ISRC after storing it
+                if audd_result.isrc:
+                    is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, user_id, song_id)
+                    
+                    if is_duplicate_audd_isrc:
+                        duplicate_info = await get_duplicate_audd_isrc_info(session, audd_result.isrc, user_id, song_id)
+                        logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                        
+                        # Update song status to FLAGGED with duplicate warning
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song_id, Song.user_id == user_id)
+                            .values(
+                                status=SongStatus.FLAGGED,
+                                verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
+                        )
+                        await session.exec(statement)
+                        await session.commit()
+                        logger.info(f"Song {song_id} flagged as duplicate")
+                        return
                 
                 # Update song status and AudD metadata based on verification result with explicit transaction
                 try:
@@ -267,6 +305,43 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
             return
         
         logger.info(f"Sync verification - AudD result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+        
+        # Store AudD metadata first
+        update_statement = (
+            update(Song)
+            .where(Song.id == song_id, Song.user_id == user_id)
+            .values(
+                audd_artist_name=audd_result.artist_name,
+                audd_title=audd_result.title,
+                audd_duration=audd_result.duration,
+                audd_isrc=audd_result.isrc,
+                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+            )
+        )
+        await session.exec(update_statement)
+        await session.commit()
+        
+        # Check for duplicate audd_ISRC after storing it
+        if audd_result.isrc:
+            is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, user_id, song_id)
+            if is_duplicate_audd_isrc:
+                duplicate_info = await get_duplicate_audd_isrc_info(session, audd_result.isrc, user_id, song_id)
+                logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                
+                # Update song status to FLAGGED with duplicate warning
+                statement = (
+                    update(Song)
+                    .where(Song.id == song_id, Song.user_id == user_id)
+                    .values(
+                        status=SongStatus.FLAGGED,
+                        verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                    )
+                )
+                await session.exec(statement)
+                await session.commit()
+                logger.info(f"Song {song_id} flagged as duplicate")
+                return
         
         # Update song status and AudD metadata based on verification result
         try:
@@ -489,6 +564,43 @@ async def upload_song(
                         nonce=nonce
                     )
                     logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+                    
+                    # Store AudD metadata first
+                    update_statement = (
+                        update(Song)
+                        .where(Song.id == song.id, Song.user_id == current_user.id)
+                        .values(
+                            audd_artist_name=audd_result.artist_name,
+                            audd_title=audd_result.title,
+                            audd_duration=audd_result.duration,
+                            audd_isrc=audd_result.isrc,
+                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                        )
+                    )
+                    await session.exec(update_statement)
+                    await session.commit()
+                    
+                    # Check for duplicate audd_ISRC after storing it
+                    if audd_result.isrc:
+                        is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
+                        if is_duplicate_audd_isrc:
+                            duplicate_info = await get_duplicate_audd_isrc_info(session, audd_result.isrc, current_user.id, song.id)
+                            logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                            
+                            # Update song status to FLAGGED with duplicate warning
+                            statement = (
+                                update(Song)
+                                .where(Song.id == song.id, Song.user_id == current_user.id)
+                                .values(
+                                    status=SongStatus.FLAGGED,
+                                    verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                                )
+                            )
+                            await session.exec(statement)
+                            await session.commit()
+                            logger.info(f"Song {song.id} flagged as duplicate")
+                            # Continue with response generation
                     
                     # Update song status and AudD metadata based on verification result
                     if audd_result.verified:
