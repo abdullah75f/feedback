@@ -187,18 +187,7 @@ export const RecordingControl = () => {
 
         {/* Start Recording Button */}
         <button
-          onClick={async () => {
-            if (!isRecording) {
-              // If not recording, request permissions first
-              const permissionsGranted = await requestAllPermissions();
-              if (permissionsGranted) {
-                handleToggleRecording();
-              }
-            } else {
-              // If already recording, just stop
-              handleToggleRecording();
-            }
-          }}
+          onClick={handleToggleRecording}
           disabled={isRequesting}
           className={`px-8 py-3 md:px-6 md:py-2 rounded-lg font-medium transition-colors text-white ${
             isRecording 
