@@ -35,6 +35,7 @@ export const RecordingControl = () => {
     location: locationData,
     latestSongDetection,
     isProcessing,
+    isWaitingForLocation,
     error: recordingError,
     setLatestSongDetection
   } = useRecording();
@@ -46,71 +47,61 @@ export const RecordingControl = () => {
     }
     handleToggleRecording();
   };
-  const [location, setLocation] = useState<string>('Getting location...');
-  // (Removed proactive permission request on mount) – prompt only on mic click
+  const [location, setLocation] = useState<string>('Tap mic to allow location');
+  
+  // Remove automatic permission request - only request when mic button is clicked
 
 
 
-  // Location effect - only run once
+  // Update displayed location when hook provides coordinates (no auto permission request)
   useEffect(() => {
-    if (!navigator.geolocation) {
-      setLocation('Location not supported');
-      return;
-    }
+    const lat = (locationData as any)?.latitude;
+    const lon = (locationData as any)?.longitude;
+    if (typeof lat === 'number' && typeof lon === 'number') {
+      // Show coords immediately
+      setLocation(`${lat.toFixed(4)}, ${lon.toFixed(4)}`);
 
-    const getLocationName = async (latitude: number, longitude: number) => {
-      try {
-        // Using a CORS-friendly geocoding service
-        const response = await fetch(
-          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
-        );
-        const data = await response.json();
-        
-        if (data.city && data.countryName) {
-          return `${data.city}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
-        } else if (data.locality && data.countryName) {
-          return `${data.locality}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
-        }
-        return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-      } catch (error) {
-        // Fallback to coordinates if geocoding fails
-        return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-      }
-    };
+      // Then attempt reverse geocoding for city, country (non-blocking)
+      let canceled = false;
+      const fetchPrettyName = async () => {
+        // Try a small chain of free reverse-geocoding endpoints with CORS
+        const endpoints = [
+          `https://geocode.maps.co/reverse?lat=${lat}&lon=${lon}`,
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+        ];
+        for (const url of endpoints) {
+          try {
+            const resp = await fetch(url, { cache: 'no-store' });
+            const data = await resp.json().catch(() => ({} as any));
+            if (canceled) return;
 
-    const tryGetLocation = async (attempt = 1, maxAttempts = 3) => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          const locationName = await getLocationName(latitude, longitude);
-          setLocation(locationName);
-        },
-        (err) => {
-          if (err.code === 1) {
-            setLocation('Location access denied');
-          } else if (err.code === 2 && attempt < maxAttempts) {
-            // Position unavailable - try again after delay
-            setTimeout(() => {
-              tryGetLocation(attempt + 1, maxAttempts);
-            }, attempt * 2000); // 2s, 4s, 6s delays
-          } else if (err.code === 2) {
-            setLocation('Location unavailable');
-          } else if (err.code === 3) {
-            setLocation('Location timeout');
-          } else {
-            setLocation(`Location error (${err.code})`);
+            // geocode.maps.co shape
+            const address = (data as any).address;
+            const localityMapsCo = address?.city || address?.town || address?.village || address?.hamlet || address?.suburb;
+            const countryMapsCo = address?.country;
+
+            // bigdatacloud shape
+            const localityBDC = (data as any).city || (data as any).locality;
+            const countryBDC = (data as any).countryName;
+
+            const pretty = (localityMapsCo && countryMapsCo && `${localityMapsCo}, ${countryMapsCo}`)
+              || (localityBDC && countryBDC && `${localityBDC}, ${countryBDC}`)
+              || null;
+            if (pretty) {
+              setLocation(`${pretty} (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
+              break;
+            }
+          } catch {
+            // try next endpoint
           }
-        },
-        { 
-          timeout: 15000,
-          enableHighAccuracy: false,
-          maximumAge: 600000
         }
-      );
-    };
-
-    tryGetLocation();
-  }, []);
+      };
+      fetchPrettyName();
+      return () => {
+        canceled = true;
+      };
+    }
+  }, [locationData]);
 
   return (
     <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
@@ -136,7 +127,12 @@ export const RecordingControl = () => {
 
         {/* Status */}
         <p className="text-sm md:text-sm text-gray-500 mb-6 md:mb-3">
-          {isRecording ? 'Recording in progress...' : 'Ready to track'}
+          {isWaitingForLocation 
+            ? 'Getting location...' 
+            : isRecording 
+            ? 'Recording in progress...' 
+            : 'Ready to track'
+          }
         </p>
 
         {/* Timer */}

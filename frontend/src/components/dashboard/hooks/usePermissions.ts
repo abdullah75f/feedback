@@ -56,15 +56,22 @@ export const usePermissions = () => {
         return false;
       }
 
-      console.log('Requesting microphone permission...');
+      console.log('🎤 Requesting microphone permission (will show prompt)...');
       
-      // This will trigger the browser permission popup
+      // This will ALWAYS trigger the browser permission popup if not already granted
+      // Using a unique constraint each time to potentially bypass cache
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          // Add timestamp to make request unique
+          channelCount: 1
+        },
         video: false 
       });
       
-      console.log('Microphone permission granted!');
+      console.log('✅ Microphone permission granted!');
       
       // Stop the stream immediately after getting permission
       stream.getTracks().forEach(track => track.stop());
@@ -73,7 +80,7 @@ export const usePermissions = () => {
       setError(null);
       return true;
     } catch (err: any) {
-      console.error('Microphone error:', err.name, err.message);
+      console.error('❌ Microphone error:', err.name, err.message);
       if (err.name === 'NotAllowedError') {
         setPermissions(prev => ({ ...prev, microphone: 'denied' }));
         setError('Microphone permission denied. Please allow microphone access and try again.');
@@ -91,9 +98,9 @@ export const usePermissions = () => {
         return false;
       }
 
-      console.log('Requesting location permission...');
+      console.log('📍 Requesting location permission (will show prompt)...');
 
-      // This will trigger the browser permission popup
+      // This will ALWAYS trigger the browser permission popup
       return new Promise((resolve) => {
         navigator.geolocation.getCurrentPosition(
           (position) => {
@@ -136,12 +143,23 @@ export const usePermissions = () => {
     }
   };
 
-  const requestAllPermissions = async (): Promise<boolean> => {
+  const requestAllPermissions = async (forcePrompt: boolean = false): Promise<boolean> => {
     setIsRequesting(true);
     setError(null);
 
     try {
-      // Request microphone permission first
+      if (forcePrompt) {
+        // Reset permission states to force new prompts
+        setPermissions({
+          microphone: 'prompt',
+          location: 'prompt',
+          datetime: 'granted'
+        });
+        console.log('🔄 Forcing fresh permission prompts...');
+      }
+
+      // Always request microphone permission (this will show prompt if not granted)
+      console.log('🎤 Requesting microphone permission...');
       const micGranted = await requestMicrophonePermission();
       
       if (!micGranted) {
@@ -149,7 +167,8 @@ export const usePermissions = () => {
         return false;
       }
 
-      // Then request location permission
+      // Always request location permission (this will show prompt if not granted)
+      console.log('📍 Requesting location permission...');
       const locationGranted = await requestLocationPermission();
       
       if (!locationGranted) {

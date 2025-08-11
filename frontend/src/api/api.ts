@@ -207,7 +207,7 @@ export async function reuploadSong(songId: string, file: File) {
 }
 
 export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal) {
-  const url = import.meta.env.VITE_MATCHING_API_URL || '/external-ingest';
+  const url = import.meta.env.VITE_MATCHING_API_URL ;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

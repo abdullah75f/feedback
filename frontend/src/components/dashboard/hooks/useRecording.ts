@@ -9,6 +9,7 @@ export const useRecording = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const isProcessingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [isWaitingForLocation, setIsWaitingForLocation] = useState(false);
   const [latestSongDetection, setLatestSongDetection] = useState<any>(null);
   const [lastPayloadMeta, setLastPayloadMeta] = useState<
     | {
@@ -63,9 +64,34 @@ export const useRecording = () => {
       if (!navigator.geolocation) return resolve({});
       navigator.geolocation.getCurrentPosition(
         pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-        () => resolve({})
+        () => resolve({}),
+        { timeout: 10000, enableHighAccuracy: false, maximumAge: 300000 }
       );
     });
+
+  const waitForLocationAndStartRecording = async () => {
+    // Only attempt to fetch location when the user clicks mic (no auto fetch elsewhere)
+    setIsWaitingForLocation(true);
+    setError(null);
+    try {
+      console.log('📍 Getting location before recording...');
+      const loc = await getLocationData();
+      setLocation(loc);
+      if (typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number') {
+        console.log('✅ Location obtained:', loc);
+        setIsWaitingForLocation(false);
+        return true;
+      }
+      setError('Location access is required for recording. Please enable location services.');
+      setIsWaitingForLocation(false);
+      return false;
+    } catch (err) {
+      console.error('❌ Failed to get location:', err);
+      setError('Failed to get location. Please try again.');
+      setIsWaitingForLocation(false);
+      return false;
+    }
+  };
 
   const getUtcMeta = () => {
     const now = new Date();
@@ -179,7 +205,7 @@ export const useRecording = () => {
             chunk_duration_sec: targetSeconds,
             mp3: mp3Base64,
           };
-          const endpoint = (import.meta as any).env?.VITE_MATCHING_API_URL || '/external-ingest';
+          const endpoint = (import.meta as any).env?.VITE_MATCHING_API_URL;
           // Dev preview in console: single object including mp3 fields
           if ((import.meta as any).env?.DEV) {
             console.log('Streaming payload →', {
@@ -250,6 +276,12 @@ export const useRecording = () => {
       setRecordingTime('00:00');
       resetBuffers();
       return;
+    }
+
+    // Wait for location before starting recording
+    const locationObtained = await waitForLocationAndStartRecording();
+    if (!locationObtained) {
+      return; // Don't start recording if location is not available
     }
 
     try {
@@ -324,6 +356,7 @@ export const useRecording = () => {
     latestSongDetection,
     setLatestSongDetection,
     isProcessing,
+    isWaitingForLocation,
     error,
     lastPayloadMeta,
   };
