@@ -206,91 +206,14 @@ export async function reuploadSong(songId: string, file: File) {
   return { ok: response.ok, data: result };
 }
 
-// Live Sessions API functions
-export interface LiveSessionData {
-  title?: string;
-  description?: string;
-  latitude?: number;
-  longitude?: number;
-  country?: string;
-  city?: string;
-  locality?: string;
-  session_date?: string;
-  session_time?: string;
-  timezone_offset?: number;
-}
-
-export async function createLiveSession(sessionData: LiveSessionData) {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/`, {
+export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal) {
+  const url = import.meta.env.VITE_MATCHING_API_URL || '/external-ingest';
+  const res = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(sessionData),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
   });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
-
-export async function getLiveSessions(page: number = 1, perPage: number = 20) {
-  const token = localStorage.getItem('access_token');
-  const params = new URLSearchParams({
-    page: page.toString(),
-    per_page: perPage.toString(),
-  });
-
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/?${params}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
-
-export async function getLiveSession(sessionId: string) {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/${sessionId}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
-
-export async function endLiveSession(sessionId: string, durationSeconds: number) {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/${sessionId}/end?duration_seconds=${durationSeconds}`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
-
-export async function deleteLiveSession(sessionId: string) {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/${sessionId}`, {
-    method: 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-  return { ok: response.ok };
-}
-
-export async function getCurrentActiveSession() {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/live-sessions/active/current`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
 }

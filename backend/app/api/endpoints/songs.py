@@ -109,20 +109,21 @@ async def verify_song_background(song_id: str, user_id: str):
                 logger.info(f"AudD API result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
                 logger.info(f"Full AudD result: {audd_result}")
                 
-                # Store AudD metadata first
-                update_statement = (
-                    update(Song)
-                    .where(Song.id == song_id, Song.user_id == user_id)
-                    .values(
-                        audd_artist_name=audd_result.artist_name,
-                        audd_title=audd_result.title,
-                        audd_duration=audd_result.duration,
-                        audd_isrc=audd_result.isrc,
-                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                # Store AudD metadata only if a recognition occurred (verified or needs_review)
+                if audd_result.verified or audd_result.needs_review:
+                    update_statement = (
+                        update(Song)
+                        .where(Song.id == song_id, Song.user_id == user_id)
+                        .values(
+                            audd_artist_name=audd_result.artist_name,
+                            audd_title=audd_result.title,
+                            audd_duration=audd_result.duration,
+                            audd_isrc=audd_result.isrc,
+                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                        )
                     )
-                )
-                await session.exec(update_statement)
-                await session.commit()
+                    await session.exec(update_statement)
+                    await session.commit()
                 
                 # Check for duplicate audd_ISRC after storing it
                 if audd_result.isrc:
@@ -306,20 +307,21 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         
         logger.info(f"Sync verification - AudD result: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
         
-        # Store AudD metadata first
-        update_statement = (
-            update(Song)
-            .where(Song.id == song_id, Song.user_id == user_id)
-            .values(
-                audd_artist_name=audd_result.artist_name,
-                audd_title=audd_result.title,
-                audd_duration=audd_result.duration,
-                audd_isrc=audd_result.isrc,
-                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+        # Store AudD metadata only on actual recognition
+        if audd_result.verified or audd_result.needs_review:
+            update_statement = (
+                update(Song)
+                .where(Song.id == song_id, Song.user_id == user_id)
+                .values(
+                    audd_artist_name=audd_result.artist_name,
+                    audd_title=audd_result.title,
+                    audd_duration=audd_result.duration,
+                    audd_isrc=audd_result.isrc,
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
             )
-        )
-        await session.exec(update_statement)
-        await session.commit()
+            await session.exec(update_statement)
+            await session.commit()
         
         # Check for duplicate audd_ISRC after storing it
         if audd_result.isrc:
@@ -722,7 +724,7 @@ async def get_songs(
             try:
                 # Generate S3 URL from key
                 s3_url = generate_s3_url(song.s3_key)
-                nonce = extract_nonce_from_encrypted_file(s3_url)
+                nonce = extract_nonce_from_encrypted_file(song.s3_key)  # Use s3_key instead of s3_url
             except Exception:
                 nonce = ""
             song_dict = song.dict()

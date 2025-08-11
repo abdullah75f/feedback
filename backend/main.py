@@ -4,7 +4,7 @@ from sqlmodel import SQLModel
 from contextlib import asynccontextmanager
 from app.db.database import engine
 from app.models.user import User  
-from app.models.live_session import LiveSession
+
 from app.api.api import api_router
 
 from app.core.config import settings
