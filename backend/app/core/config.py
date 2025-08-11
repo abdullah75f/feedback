@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from datetime import timedelta
 from typing import Optional
 
+
 load_dotenv()
 
 class Settings:

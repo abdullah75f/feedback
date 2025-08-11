@@ -126,6 +126,7 @@ export default function Dashboard() {
           >
             Track Your Set
           </button>
+
         </nav>
       </div>
 
@@ -148,6 +149,8 @@ export default function Dashboard() {
             <SetHistoryTable setHistory={sampleSetHistory} />
           </div>
         )}
+
+
       </main>
 
       {/* Bottom Navigation */}

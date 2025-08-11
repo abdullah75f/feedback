@@ -9,10 +9,45 @@ const LocationDisplay = ({ location }: { location: string }) => {
   return <span>{location}</span>;
 };
 
+// Song detection display component
+const SongDetectionDisplay = ({ songDetection }: { songDetection: any }) => {
+  if (!songDetection || !songDetection.detected_song) {
+    return <span className="text-gray-500">No song detected</span>;
+  }
+
+  return (
+    <div className="text-left">
+      <div className="font-medium text-green-700">{songDetection.detected_song}</div>
+      {songDetection.confidence_score && (
+        <div className="text-xs text-gray-600">
+          Confidence: {(songDetection.confidence_score * 100).toFixed(1)}%
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const RecordingControl = () => {
-  const { isRecording, recordingTime, handleToggleRecording } = useRecording();
+  const { 
+    isRecording, 
+    recordingTime, 
+    handleToggleRecording, 
+    location: locationData,
+    latestSongDetection,
+    isProcessing,
+    error: recordingError,
+    setLatestSongDetection
+  } = useRecording();
   const { permissions, isRequesting, error, requestAllPermissions, allPermissionsGranted } = usePermissions();
+  const onMicToggle = async () => {
+    if (!isRecording) {
+      const ok = await requestAllPermissions();
+      if (!ok) return;
+    }
+    handleToggleRecording();
+  };
   const [location, setLocation] = useState<string>('Getting location...');
+  // (Removed proactive permission request on mount) – prompt only on mic click
 
 
 
@@ -80,17 +115,18 @@ export const RecordingControl = () => {
   return (
     <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
       <div className="text-center">
-        {/* Gradient Mic Button */}
-        <div className="flex justify-center mb-6 md:mb-3">
-          <GradientMic 
-            recording={isRecording} 
-            onToggle={handleToggleRecording}
-          />
-        </div>
-
-        {/* Audio Bars Icon */}
-        <div className="flex justify-center mb-6 md:mb-3">
+        {/* Visualizer with floating mic control and a small helper text before recording */}
+        <div className="relative w-full max-w-2xl mx-auto mb-10">
           <LiveAudioVisualizer isRecording={isRecording} />
+          {!isRecording && (
+            <div className="absolute -bottom-4 left-4 hidden md:flex items-center gap-2 rounded-full bg-white/85 backdrop-blur px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200 shadow-sm">
+              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Click the mic to start recording
+            </div>
+          )}
+          <div className="absolute -bottom-4 right-4">
+            <GradientMic recording={isRecording} onToggle={onMicToggle} />
+          </div>
         </div>
 
         {/* Title */}
@@ -120,85 +156,153 @@ export const RecordingControl = () => {
             </span>
           </div>
         </div>
-        
-        {/* Location Help */}
-        <p className="text-xs text-gray-400 mb-4">
-          {navigator.platform.includes('Mac') && location === 'Location unavailable' && (
-            <div>
-              <span>
-                💡 On macOS: System Preferences → Security & Privacy → Privacy → Location Services → Enable for your browser
-              </span>
-              <br />
-              <button 
-                onClick={async () => {
-                  setLocation('Getting location...');
-                  
-                  const getLocationName = async (latitude: number, longitude: number) => {
-                    try {
-                      const response = await fetch(
-                        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
-                      );
-                      const data = await response.json();
-                      
-                      if (data.city && data.countryName) {
-                        return `${data.city}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
-                      } else if (data.locality && data.countryName) {
-                        return `${data.locality}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
-                      }
-                      return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-                    } catch (error) {
-                      return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-                    }
-                  };
 
-                  navigator.geolocation.getCurrentPosition(
-                    async (position) => {
-                      const { latitude, longitude } = position.coords;
-                      const locationName = await getLocationName(latitude, longitude);
-                      setLocation(locationName);
-                    },
-                    (err) => {
-                      setLocation('Location unavailable');
-                    },
-                    { timeout: 10000, enableHighAccuracy: false, maximumAge: 0 }
-                  );
+        {/* Song Detection Display - Show prominently when music is found */}
+        {latestSongDetection && latestSongDetection.detected_song ? (
+          <div className="mb-6 p-6 bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-200 rounded-xl shadow-lg">
+            <div className="text-center">
+              <div className="flex items-center justify-center mb-4">
+                <svg className="w-8 h-8 text-green-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+                <h3 className="text-xl font-bold text-green-800">🎵 Music Detected!</h3>
+              </div>
+              
+              <div className="mb-4">
+                <div className="text-2xl font-bold text-green-700 mb-2">
+                  {latestSongDetection.matched_song_title}
+                </div>
+                {latestSongDetection.matched_song_artist && latestSongDetection.matched_song_artist !== "Unknown" && (
+                  <div className="text-lg text-green-600 mb-2">
+                    by {latestSongDetection.matched_song_artist}
+                  </div>
+                )}
+                {latestSongDetection.confidence_score && (
+                  <div className="text-sm text-green-600">
+                    Confidence: {(latestSongDetection.confidence_score * 100).toFixed(1)}%
+                  </div>
+                )}
+              </div>
+              
+              <div className="text-sm text-green-600 mb-4">
+                Processing time: {latestSongDetection.processing_time?.toFixed(2)}s
+              </div>
+              
+              {/* Continue Recording Button */}
+              <button
+                onClick={() => {
+                  // Clear the song detection and continue recording
+                  if (isRecording) {
+                    // If already recording, just clear the detection
+                    setLatestSongDetection(null);
+                  } else {
+                    // If not recording, start a new session
+                    handleToggleRecording();
+                  }
                 }}
-                className="mt-2 text-blue-500 hover:text-blue-700 underline text-xs"
+                className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition-colors"
               >
-                🔄 Retry Location
+                {isRecording ? 'Clear Detection' : 'Continue Recording'}
               </button>
             </div>
-          )}
-          {location === 'Location unavailable' && !navigator.platform.includes('Mac') && (
-            <span>
-              💡 Enable location services in your device settings
-            </span>
-          )}
-        </p>
-
-        {/* Error Display */}
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <div className="text-xs text-red-600">
-              {error}
-            </div>
           </div>
-        )}
+        ) : (
+          <>
+            {/* Original UI - Only show when no music is detected */}
+            {/* Song Detection */}
+            <div className="flex items-center justify-center mb-4 md:mb-2">
+              <div className="flex items-center space-x-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2 min-w-[200px]">
+                <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+                <div className="text-sm font-medium text-green-700">
+                  <SongDetectionDisplay songDetection={latestSongDetection} />
+                </div>
+              </div>
+            </div>
 
-        {/* Start Recording Button */}
-        <button
-          onClick={handleToggleRecording}
-          disabled={isRequesting}
-          className={`px-8 py-3 md:px-6 md:py-2 rounded-lg font-medium transition-colors text-white ${
-            isRecording 
-              ? 'bg-gray-600 hover:bg-gray-700' 
-              : isRequesting
-              ? 'bg-gray-400 cursor-not-allowed'
-              : 'bg-red-500 hover:bg-red-600'
-          }`}
-        >
-          {isRequesting ? 'Requesting Permissions...' : isRecording ? 'Stop Recording' : 'Start Recording'}
-        </button>
+            {/* Processing Status */}
+            {isProcessing && (
+              <div className="flex items-center justify-center mb-4">
+                <div className="flex items-center space-x-2 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2">
+                  <svg className="animate-spin h-4 w-4 text-yellow-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <span className="text-sm font-medium text-yellow-700">Processing audio chunk...</span>
+                </div>
+              </div>
+            )}
+            
+            {/* Location Help */}
+            <div className="text-xs text-gray-400 mb-4">
+              {navigator.platform.includes('Mac') && location === 'Location unavailable' && (
+                <div>
+                  <span>
+                    💡 On macOS: System Preferences → Security & Privacy → Privacy → Location Services → Enable for your browser
+                  </span>
+                  <br />
+                  <button 
+                    onClick={async () => {
+                      setLocation('Getting location...');
+                      
+                      const getLocationName = async (latitude: number, longitude: number) => {
+                        try {
+                          const response = await fetch(
+                            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
+                          );
+                          const data = await response.json();
+                          
+                          if (data.city && data.countryName) {
+                            return `${data.city}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
+                          } else if (data.locality && data.countryName) {
+                            return `${data.locality}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
+                          }
+                          return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+                        } catch (error) {
+                          return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+                        }
+                      };
+
+                      navigator.geolocation.getCurrentPosition(
+                        async (position) => {
+                          const { latitude, longitude } = position.coords;
+                          const locationName = await getLocationName(latitude, longitude);
+                          setLocation(locationName);
+                        },
+                        (err) => {
+                          setLocation('Location unavailable');
+                        },
+                        { timeout: 10000, enableHighAccuracy: false, maximumAge: 0 }
+                      );
+                    }}
+                    className="mt-2 text-blue-500 hover:text-blue-700 underline text-xs"
+                  >
+                    🔄 Retry Location
+                  </button>
+                </div>
+              )}
+              {location === 'Location unavailable' && !navigator.platform.includes('Mac') && (
+                <span>
+                  💡 Enable location services in your device settings
+                </span>
+              )}
+            </div>
+
+            {/* Error Display */}
+            {(error || recordingError) && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <div className="text-xs text-red-600">
+                  {error || recordingError}
+                </div>
+              </div>
+            )}
+
+        {/* Removed secondary text button to keep the mic as primary control */}
+
+            {/* Removed extra info lines for cleaner UI */}
+          </>
+        )}
       </div>
     </div>
   );

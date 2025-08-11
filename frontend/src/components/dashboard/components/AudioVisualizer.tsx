@@ -1,4 +1,5 @@
-import { useRef, useEffect } from 'react';
+import waveBlack  from "../../../assets/Wave_Motion_black.mp4";
+import waveWhite from '../../../assets/Wave_Motion_white.mp4';
 
 // Static audio bars icon
 const AudioBarsIcon = ({ isRecording }: { isRecording?: boolean }) => (
@@ -14,81 +15,72 @@ const AudioBarsIcon = ({ isRecording }: { isRecording?: boolean }) => (
   </svg>
 );
 
-// Live audio visualizer component
+// Live audio visualizer component (replaced with client-provided video)
 export const LiveAudioVisualizer = ({ isRecording }: { isRecording: boolean }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  
-  useEffect(() => {
-    if (!isRecording) return;
-    
-    let audioCtx: AudioContext | null = null;
-    let analyser: AnalyserNode | null = null;
-    let dataArray: Uint8Array<ArrayBuffer> | null = null;
-    let source: MediaStreamAudioSourceNode | null = null;
-    let animationId: number | null = null;
-    let stream: MediaStream | null = null;
-    
-    async function setupAudio() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        audioCtx = new AudioContext();
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 32;
-        dataArray = new Uint8Array(analyser.frequencyBinCount) as Uint8Array<ArrayBuffer>;
-        
-        source = audioCtx.createMediaStreamSource(stream);
-        source.connect(analyser);
-        
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        
-        function draw() {
-          if (!isRecording || !analyser || !dataArray || !ctx) return;
-          animationId = requestAnimationFrame(draw);
-          analyser.getByteFrequencyData(dataArray);
-          
-          ctx.clearRect(0, 0, 64, 32);
-          
-          const barWidth = 4;
-          const spacing = 4;
-          const colors = ['#8B5CF6', '#06B6D4', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#10B981'];
-          
-          for (let i = 0; i < 8; i++) {
-            const barHeight = (dataArray[i] / 255) * 32;
-            const x = i * (barWidth + spacing);
-            const y = 32 - barHeight;
-            
-            ctx.fillStyle = colors[i];
-            ctx.fillRect(x, y, barWidth, barHeight);
-          }
-        }
-        draw();
-      } catch (error) {
-        console.error('Error accessing microphone:', error);
-      }
-    }
-    
-    setupAudio();
-    
-    return () => {
-      if (animationId) cancelAnimationFrame(animationId);
-      if (audioCtx) audioCtx.close();
-      if (stream) stream.getTracks().forEach(track => track.stop());
-    };
-  }, [isRecording]);
-  
-  if (!isRecording) {
-    return <AudioBarsIcon isRecording={false} />;
-  }
-  
+  // Aesthetic: light card, rounded, subtle ring/shadow; prefer white wave when recording
   return (
-    <canvas
-      ref={canvasRef}
-      width={64}
-      height={32}
-      className="block"
-    />
+    <div className="w-full max-w-2xl mx-auto">
+      <div className="relative w-full h-44 md:h-64 rounded-2xl overflow-hidden shadow-xl ring-1 ring-gray-200 bg-white">
+        {isRecording ? (
+          <>
+            <video
+              autoPlay
+              muted
+              loop
+              playsInline
+              className="absolute inset-0 w-full h-full object-cover brightness-110 saturate-110"
+              aria-label="Listening for music"
+            >
+              {/* Prefer white variant; fall back to black */}
+              <source src={waveWhite} type="video/mp4" />
+              <source src={waveBlack} type="video/mp4" />
+            </video>
+            {/* Soft top gradient for depth */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/20 to-transparent" />
+            {/* Listening pill */}
+            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-white/80 backdrop-blur px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
+              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Listening...
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Idle background base */}
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-50 to-white" />
+            {/* Soft aurora glows (very subtle) */}
+            <div className="absolute -top-10 -left-10 h-40 w-40 bg-emerald-300/15 blur-3xl rounded-full" />
+            <div className="absolute -bottom-12 -right-8 h-48 w-48 bg-cyan-300/15 blur-3xl rounded-full" />
+            {/* Subtle dot pattern */}
+            <div
+              className="absolute inset-0 opacity-[0.05]"
+              style={{
+                backgroundImage: 'radial-gradient(currentColor 1px, transparent 1px)',
+                backgroundSize: '14px 14px',
+                color: '#000'
+              }}
+            />
+            {/* Idle center callout */}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="rounded-xl bg-white/85 backdrop-blur px-4 py-3 text-center ring-1 ring-gray-200 shadow-md">
+                <div className="text-sm font-semibold text-gray-800">Ready to record</div>
+                <div className="text-xs text-gray-500 mt-1">Tap the mic to start</div>
+              </div>
+            </div>
+            {/* Gentle hint arrow toward mic (desktop) */}
+            <svg
+              className="hidden md:block absolute bottom-6 right-24 text-emerald-500/70"
+              width="56"
+              height="56"
+              viewBox="0 0 56 56"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path d="M6 42c10-10 22-12 34-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M39 34l4 6-7 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </>
+        )}
+      </div>
+    </div>
   );
-}; 
+};

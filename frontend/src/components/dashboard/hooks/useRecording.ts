@@ -1,168 +1,330 @@
-import { useState, useEffect, useRef } from 'react';
-import { createLiveSession, endLiveSession } from '../../../api/api';
-import type { LiveSessionData } from '../../../api/api';
+import { useEffect, useRef, useState } from 'react';
+import { downsampleTo16k, encodeMp3FromInt16, uint8ToBase64 } from '../../../utils/mp3Encoder';
+import { sendExternalAudioChunk } from '../../../api/api';
 
 export const useRecording = () => {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState('00:00');
-  const [seconds, setSeconds] = useState(0);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [location, setLocation] = useState<{latitude?: number, longitude?: number, country?: string, city?: string, locality?: string}>({});
-  const timerRef = useRef<number | null>(null);
-  const startTimeRef = useRef<Date | null>(null);
-
-  // Get current date and time in UTC
-  const getCurrentDateTime = () => {
-    const now = new Date();
-    const utcDate = now.toISOString().split('T')[0]; // YYYY-MM-DD
-    const utcTime = now.toISOString().split('T')[1].split('.')[0]; // HH:MM:SS
-    const timezoneOffset = now.getTimezoneOffset(); // Offset in minutes
-    return { utcDate, utcTime, timezoneOffset };
-  };
-
-  // Get location data
-  const getLocationData = async (): Promise<{latitude?: number, longitude?: number, country?: string, city?: string, locality?: string}> => {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) {
-        resolve({});
-        return;
+  const [location, setLocation] = useState<any>({});
+  const [isProcessing, setIsProcessing] = useState(false);
+  const isProcessingRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [latestSongDetection, setLatestSongDetection] = useState<any>(null);
+  const [lastPayloadMeta, setLastPayloadMeta] = useState<
+    | {
+        lat: number | null;
+        lon: number | null;
+        utc: string;
+        tz_offset_min: number;
+        sr: number;
+        chunk_duration_sec: number;
+        mp3Bytes: number;
+        mp3Base64Length: number;
+        endpoint: string;
       }
+    | null
+  >(null);
 
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const buffersRef = useRef<Float32Array[]>([]);
+  const samplesAccumRef = useRef<number>(0);
+  const int16ChunksRef = useRef<Int16Array[]>([]);
+  const int16SamplesAccumRef = useRef<number>(0);
+  const inputSampleRateRef = useRef<number>(44100);
+  const timerRef = useRef<number | null>(null);
+  const startRef = useRef<number>(0);
+
+  // Preload LameJS UMD if globals are missing (prevents BitStream/MPEGMode/Lame undefined)
+  useEffect(() => {
+    const needsLameGlobals = (
+      typeof (globalThis as any).BitStream === 'undefined' ||
+      typeof (globalThis as any).MPEGMode === 'undefined' ||
+      typeof (globalThis as any).Lame === 'undefined'
+    );
+    if (!needsLameGlobals) return;
+    const existing = document.getElementById('lamejs-cdn');
+    if (existing) return;
+    const script = document.createElement('script');
+    script.id = 'lamejs-cdn';
+    script.async = true;
+    script.src = 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+    document.head.appendChild(script);
+    return () => {
+      // keep it cached for the session; no cleanup
+    };
+  }, []);
+
+  const getLocationData = async () =>
+    new Promise<any>(resolve => {
+      if (!navigator.geolocation) return resolve({});
       navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          
-          try {
-            // Use BigDataCloud for geocoding
-            const response = await fetch(
-              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
-            );
-            const data = await response.json();
-            
-            resolve({
-              latitude,
-              longitude,
-              country: data.countryName,
-              city: data.city || data.locality,
-              locality: data.locality
-            });
-          } catch (error) {
-            // Fallback to just coordinates
-            resolve({ latitude, longitude });
-          }
-        },
-        () => {
-          resolve({});
-        },
-        { timeout: 10000, enableHighAccuracy: false, maximumAge: 0 } // Use maximumAge: 0 to get fresh location
+        pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve({})
       );
     });
+
+  const getUtcMeta = () => {
+    const now = new Date();
+    return {
+      utc: now.toISOString(),
+      tz_offset_min: now.getTimezoneOffset(),
+    };
+  };
+
+  const resetBuffers = () => {
+    buffersRef.current = [];
+    samplesAccumRef.current = 0;
+    int16ChunksRef.current = [];
+    int16SamplesAccumRef.current = 0;
+  };
+
+  const handleAudioProcess = async (e: AudioProcessingEvent) => {
+    const input = e.inputBuffer.getChannelData(0);
+    buffersRef.current.push(new Float32Array(input));
+    samplesAccumRef.current += input.length;
+
+    const targetSeconds = 4;
+    const inputRate = inputSampleRateRef.current;
+    if (samplesAccumRef.current >= targetSeconds * inputRate) {
+      try {
+        setIsProcessing(true);
+        const total = samplesAccumRef.current;
+        const merged = new Float32Array(total);
+        let offset = 0;
+        for (const b of buffersRef.current) {
+          merged.set(b, offset);
+          offset += b.length;
+        }
+
+        const mono16k = downsampleTo16k(merged, inputRate);
+        const mp3u8 = encodeMp3FromInt16(mono16k, 64);
+        const mp3Base64 = uint8ToBase64(mp3u8);
+
+        const loc = await getLocationData();
+        setLocation(loc);
+        const timeMeta = getUtcMeta();
+
+        const payload = {
+          lat: loc?.latitude ?? null,
+          lon: loc?.longitude ?? null,
+          ...timeMeta, // { utc, tz_offset_min }
+          mp3: mp3Base64,
+        };
+
+        const resp = await sendExternalAudioChunk(payload);
+        if (resp.ok) setLatestSongDetection(resp.data || null);
+      } catch (err: any) {
+        setError(err?.message || 'Encoding/sending error');
+      } finally {
+        resetBuffers();
+        setIsProcessing(false);
+      }
+    }
+  };
+
+  // Worklet message handler (receives Int16 chunks)
+  const handleWorkletMessage = async (event: MessageEvent) => {
+    try {
+      const data = event.data;
+      if (data?.action === 'setSampleRate' && typeof data.sampleRate === 'number') {
+        inputSampleRateRef.current = data.sampleRate;
+        return;
+      }
+      if (data?.action === 'inputQuanta' && data.samples instanceof Int16Array) {
+        if (isProcessingRef.current) {
+          // Skip accumulating while a chunk is being sent to avoid duplicate triggers
+          return;
+        }
+        const chunk: Int16Array = data.samples;
+        int16ChunksRef.current.push(chunk);
+        int16SamplesAccumRef.current += chunk.length;
+
+        const targetSeconds = 4;
+        const inputRate = inputSampleRateRef.current;
+        if (int16SamplesAccumRef.current >= targetSeconds * inputRate) {
+          setIsProcessing(true);
+          isProcessingRef.current = true;
+          // Merge Int16 chunks
+          const total = int16SamplesAccumRef.current;
+          const merged = new Int16Array(total);
+          let offset = 0;
+          for (const c of int16ChunksRef.current) {
+            merged.set(c, offset);
+            offset += c.length;
+          }
+
+          // Convert to Float32 for resampling
+          const mergedF32 = new Float32Array(merged.length);
+          for (let i = 0; i < merged.length; i++) {
+            mergedF32[i] = merged[i] / 32768;
+          }
+
+          // Downsample to 16k and encode
+          const mono16k = downsampleTo16k(mergedF32, inputRate);
+          const mp3u8 = encodeMp3FromInt16(mono16k, 64);
+          const mp3Base64 = uint8ToBase64(mp3u8);
+
+          const loc = await getLocationData();
+          setLocation(loc);
+          const timeMeta = getUtcMeta();
+          const payload = {
+            lat: loc?.latitude ?? null,
+            lon: loc?.longitude ?? null,
+            ...timeMeta,
+            sr: 16000,
+            chunk_duration_sec: targetSeconds,
+            mp3: mp3Base64,
+          };
+          const endpoint = (import.meta as any).env?.VITE_MATCHING_API_URL || '/external-ingest';
+          // Dev preview in console: single object including mp3 fields
+          if ((import.meta as any).env?.DEV) {
+            console.log('Streaming payload →', {
+              lat: payload.lat,
+              lon: payload.lon,
+              utc: (payload as any).utc,
+              tz_offset_min: (payload as any).tz_offset_min,
+              sr: (payload as any).sr,
+              chunk_duration_sec: (payload as any).chunk_duration_sec,
+              mp3Bytes: mp3u8.length,
+              mp3Base64Length: mp3Base64.length,
+              endpoint,
+              mp3_first120: mp3Base64.slice(0, 120),
+              mp3: mp3Base64,
+            });
+          }
+          // UI preview meta
+          setLastPayloadMeta({
+            lat: payload.lat,
+            lon: payload.lon,
+            utc: (payload as any).utc,
+            tz_offset_min: (payload as any).tz_offset_min,
+            sr: (payload as any).sr,
+            chunk_duration_sec: (payload as any).chunk_duration_sec,
+            mp3Bytes: mp3u8.length,
+            mp3Base64Length: mp3Base64.length,
+            endpoint,
+          });
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            const resp = await sendExternalAudioChunk(payload, controller.signal);
+            clearTimeout(timeout);
+            if (resp.ok) setLatestSongDetection(resp.data || null);
+          } catch (e) {
+            // Surface a lightweight status in UI preview instead of blocking
+            console.warn('Chunk send failed:', e);
+          } finally {
+            // Reset accumulators regardless of send result
+            int16ChunksRef.current = [];
+            int16SamplesAccumRef.current = 0;
+            setIsProcessing(false);
+            isProcessingRef.current = false;
+          }
+        }
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Worklet processing error');
+      // Soft reset on error
+      int16ChunksRef.current = [];
+      int16SamplesAccumRef.current = 0;
+      setIsProcessing(false);
+    }
   };
 
   const handleToggleRecording = async () => {
-    if (!isRecording) {
-      // Starting recording
-      try {
-        // Request microphone permission first
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          console.error('Microphone access is not supported');
-          return;
-        }
-
-        // Get microphone permission
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-          audio: true,
-          video: false 
-        });
-        
-        // Stop the stream immediately after getting permission
-        stream.getTracks().forEach(track => track.stop());
-
-        // Get location and timestamp data
-        const locationData = await getLocationData();
-        const { utcDate, utcTime, timezoneOffset } = getCurrentDateTime();
-        
-        setLocation(locationData);
-        startTimeRef.current = new Date();
-
-        // Create live session
-        const sessionData: LiveSessionData = {
-          title: `Live Session - ${utcDate} ${utcTime}`,
-          description: 'Live tracking session',
-          latitude: locationData.latitude,
-          longitude: locationData.longitude,
-          country: locationData.country,
-          city: locationData.city,
-          locality: locationData.locality,
-          session_date: utcDate,
-          session_time: utcTime,
-          timezone_offset: timezoneOffset
-        };
-
-        const result = await createLiveSession(sessionData);
-        if (result.ok && result.data) {
-          setCurrentSessionId(result.data.id);
-          setIsRecording(true);
-        } else {
-          console.error('Failed to create live session:', result.data);
-          // Still start recording locally even if API fails
-          setIsRecording(true);
-        }
-      } catch (error) {
-        console.error('Error starting recording:', error);
-        // Don't start recording if permissions fail
-        return;
-      }
-    } else {
-      // Stopping recording
-      try {
-        if (currentSessionId) {
-          // End the live session
-          await endLiveSession(currentSessionId, seconds);
-        }
-      } catch (error) {
-        console.error('Error ending live session:', error);
-      }
-      
+    if (isRecording) {
       setIsRecording(false);
-      setCurrentSessionId(null);
-      setLocation({});
+      if (processorRef.current) processorRef.current.disconnect();
+      if (sourceRef.current) sourceRef.current.disconnect();
+      if (audioCtxRef.current) await audioCtxRef.current.close();
+      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+      audioCtxRef.current = null;
+      sourceRef.current = null;
+      processorRef.current = null;
+      streamRef.current = null;
+      if (timerRef.current) cancelAnimationFrame(timerRef.current);
+      setRecordingTime('00:00');
+      resetBuffers();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      audioCtxRef.current = ctx;
+      inputSampleRateRef.current = ctx.sampleRate;
+
+      const source = ctx.createMediaStreamSource(stream);
+      sourceRef.current = source;
+
+      // Try AudioWorklet first; fallback to ScriptProcessor if unavailable
+      let usingWorklet = false;
+      try {
+        if ('audioWorklet' in ctx) {
+          await ctx.audioWorklet.addModule('/audioioworklet.js');
+          const workletNode = new AudioWorkletNode(ctx, 'audio-io-worklet');
+          workletNode.port.onmessage = handleWorkletMessage as any;
+          workletNodeRef.current = workletNode;
+          // Route source -> worklet; no need to connect to destination
+          source.connect(workletNode);
+          usingWorklet = true;
+        }
+      } catch (_e) {
+        usingWorklet = false;
+      }
+
+      if (!usingWorklet) {
+        const processor = ctx.createScriptProcessor(4096, 1, 1);
+        processor.onaudioprocess = handleAudioProcess;
+        source.connect(processor);
+        processor.connect(ctx.destination);
+        processorRef.current = processor;
+      }
+
+      resetBuffers();
+      setIsRecording(true);
+      setError(null);
+
+      startRef.current = performance.now();
+      const tick = () => {
+        const elapsed = Math.floor((performance.now() - startRef.current) / 1000);
+        const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+        const ss = String(elapsed % 60).padStart(2, '0');
+        setRecordingTime(`${mm}:${ss}`);
+        timerRef.current = requestAnimationFrame(tick);
+      };
+      timerRef.current = requestAnimationFrame(tick);
+    } catch (err: any) {
+      setError(err?.message || 'Microphone error');
     }
   };
 
-  // Timer effect
   useEffect(() => {
-    if (isRecording) {
-      timerRef.current = window.setInterval(() => {
-        setSeconds(prev => {
-          const newSeconds = prev + 1;
-          const minutes = Math.floor(newSeconds / 60);
-          const remainingSeconds = newSeconds % 60;
-          setRecordingTime(`${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`);
-          return newSeconds;
-        });
-      }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      setSeconds(0);
-      setRecordingTime('00:00');
-    }
-
     return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
+      if (processorRef.current) processorRef.current.disconnect();
+      if (workletNodeRef.current) workletNodeRef.current.port.onmessage = null as any;
+      if (workletNodeRef.current) workletNodeRef.current.disconnect();
+      if (sourceRef.current) sourceRef.current.disconnect();
+      if (audioCtxRef.current) audioCtxRef.current.close();
+      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+      if (timerRef.current) cancelAnimationFrame(timerRef.current);
     };
-  }, [isRecording]);
+  }, []);
 
   return {
     isRecording,
     recordingTime,
     handleToggleRecording,
     location,
-    currentSessionId
+    latestSongDetection,
+    setLatestSongDetection,
+    isProcessing,
+    error,
+    lastPayloadMeta,
   };
-}; 
+};

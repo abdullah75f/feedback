@@ -55,4 +55,4 @@ class User(SQLModel, table=True):
     
     # Relationships
     songs: List["Song"] = Relationship(back_populates="user")
-    live_sessions: List["LiveSession"] = Relationship(back_populates="user")
+    # live_sessions relationship removed
