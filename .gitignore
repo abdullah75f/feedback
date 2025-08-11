@@ -131,3 +131,5 @@ coverage.xml
 
 # Prisma
 prisma/migrations/ 
+# Patch files
+*.patch
