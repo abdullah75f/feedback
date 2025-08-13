@@ -3,6 +3,9 @@ import { GradientMic } from './GradientMic';
 import { LiveAudioVisualizer } from './AudioVisualizer';
 import { useRecording } from '../hooks/useRecording';
 import { usePermissions } from '../hooks/usePermissions';
+import { SongConfirmationModal } from './SongConfirmationModal';
+import { simulateSongDetection } from '../data/mockSongDetection';
+import type { DetectedSong } from '../types';
 
 // Simple location display component
 const LocationDisplay = ({ location }: { location: string }) => {
@@ -35,17 +38,57 @@ export const RecordingControl = () => {
     location: locationData,
     latestSongDetection,
     isProcessing,
-    isWaitingForLocation,
+    isWaitingForLocation: isWaitingForLocationFromRecording,
     error: recordingError,
     setLatestSongDetection
   } = useRecording();
   const { permissions, isRequesting, error, requestAllPermissions, allPermissionsGranted } = usePermissions();
+  
+  // Combine location waiting states from both hooks
+  const isWaitingForLocation = isWaitingForLocationFromRecording || isRequesting;
+  
+  // Song confirmation state
+  const [showSongConfirmation, setShowSongConfirmation] = useState(false);
+  const [detectedSongs, setDetectedSongs] = useState<DetectedSong[]>([]);
+  const [isProcessingSongs, setIsProcessingSongs] = useState(false);
   const onMicToggle = async () => {
     if (!isRecording) {
       const ok = await requestAllPermissions();
       if (!ok) return;
     }
     handleToggleRecording();
+  };
+
+  // Handle recording stop and song detection
+  const handleRecordingStop = async () => {
+    handleToggleRecording();
+    
+    // Show processing state
+    setIsProcessingSongs(true);
+    setShowSongConfirmation(true);
+    
+    try {
+      // Simulate song detection API call
+      const songs = await simulateSongDetection();
+      setDetectedSongs(songs);
+    } catch (error) {
+      console.error('Error detecting songs:', error);
+      setDetectedSongs([]);
+    } finally {
+      setIsProcessingSongs(false);
+    }
+  };
+
+  const handleSongConfirmation = (confirmedSongs: DetectedSong[]) => {
+    console.log('Confirmed songs:', confirmedSongs);
+    // TODO: Send confirmed songs to backend
+    setShowSongConfirmation(false);
+    setDetectedSongs([]);
+  };
+
+  const handleSongConfirmationCancel = () => {
+    setShowSongConfirmation(false);
+    setDetectedSongs([]);
   };
   const [location, setLocation] = useState<string>('Tap mic to allow location');
   
@@ -116,7 +159,7 @@ export const RecordingControl = () => {
             </div>
           )}
           <div className="absolute -bottom-4 right-4">
-            <GradientMic recording={isRecording} onToggle={onMicToggle} />
+            <GradientMic recording={isRecording} onToggle={isRecording ? handleRecordingStop : onMicToggle} />
           </div>
         </div>
 
@@ -148,7 +191,7 @@ export const RecordingControl = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             <span className="text-sm font-medium text-blue-700">
-              <LocationDisplay location={location} />
+              {isWaitingForLocation ? 'Getting location...' : <LocationDisplay location={location} />}
             </span>
           </div>
         </div>
@@ -300,6 +343,15 @@ export const RecordingControl = () => {
           </>
         )}
       </div>
+
+      {/* Song Confirmation Modal */}
+      <SongConfirmationModal
+        isVisible={showSongConfirmation}
+        detectedSongs={detectedSongs}
+        onConfirm={handleSongConfirmation}
+        onCancel={handleSongConfirmationCancel}
+        isProcessing={isProcessingSongs}
+      />
     </div>
   );
 }; 

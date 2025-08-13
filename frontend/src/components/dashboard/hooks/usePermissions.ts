@@ -100,39 +100,105 @@ export const usePermissions = () => {
 
       console.log('📍 Requesting location permission (will show prompt)...');
 
-      // This will ALWAYS trigger the browser permission popup
+      // First, check if we already have location permission by trying a quick request
+      const quickLocationCheck = () => {
+        return new Promise<boolean>((quickResolve) => {
+          const quickTimeout = setTimeout(() => {
+            quickResolve(false);
+          }, 3000); // Quick 3-second check
+
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              clearTimeout(quickTimeout);
+              console.log('✅ Location already available:', position.coords);
+              setPermissions(prev => ({ ...prev, location: 'granted' }));
+              setError(null);
+              quickResolve(true);
+            },
+            (err) => {
+              clearTimeout(quickTimeout);
+              console.log('📍 Quick location check failed, proceeding with full request...');
+              quickResolve(false);
+            },
+            { 
+              timeout: 3000,
+              enableHighAccuracy: false,
+              maximumAge: 60000 // 1 minute cache
+            }
+          );
+        });
+      };
+
+      // Try quick check first
+      const quickSuccess = await quickLocationCheck();
+      if (quickSuccess) {
+        return true;
+      }
+
+      // If quick check failed, proceed with full request
       return new Promise((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            console.log('Location permission granted!');
-            // Success - permission granted
+        let timeoutId: NodeJS.Timeout;
+        
+        const successHandler = (position: GeolocationPosition) => {
+          if (timeoutId) clearTimeout(timeoutId);
+          console.log('✅ Location permission granted!', position.coords);
+          setPermissions(prev => ({ ...prev, location: 'granted' }));
+          setError(null);
+          resolve(true);
+        };
+
+        const errorHandler = (err: GeolocationPositionError) => {
+          if (timeoutId) clearTimeout(timeoutId);
+          console.error('❌ Location error:', err.code, err.message);
+          
+          if (err.code === 1) {
+            // Permission denied by user
+            setPermissions(prev => ({ ...prev, location: 'denied' }));
+            setError('Location permission denied. Please allow location access and try again.');
+            resolve(false);
+          } else if (err.code === 2) {
+            // Position unavailable - but permission might be granted
             setPermissions(prev => ({ ...prev, location: 'granted' }));
             setError(null);
             resolve(true);
-          },
-          (err) => {
-            console.error('Location error:', err.code, err.message);
-            if (err.code === 1) {
-              // Permission denied by user
-              setPermissions(prev => ({ ...prev, location: 'denied' }));
-              setError('Location permission denied. Please allow location access and try again.');
-              resolve(false);
-            } else if (err.code === 2) {
-              // Position unavailable - but permission might be granted
-              setPermissions(prev => ({ ...prev, location: 'granted' }));
-              setError(null);
-              resolve(true);
-            } else {
-              // Timeout or other error
-              setPermissions(prev => ({ ...prev, location: 'denied' }));
-              setError('Location access timeout. Please try again.');
-              resolve(false);
-            }
-          },
+          } else if (err.code === 3) {
+            // Timeout - try with a shorter timeout as fallback
+            console.log('⏰ Location timeout, trying with shorter timeout...');
+            navigator.geolocation.getCurrentPosition(
+              successHandler,
+              (fallbackErr) => {
+                console.error('❌ Fallback location request failed:', fallbackErr.code, fallbackErr.message);
+                setPermissions(prev => ({ ...prev, location: 'denied' }));
+                setError('Location access timeout. Please check your location settings and try again.');
+                resolve(false);
+              },
+              { 
+                timeout: 5000, 
+                enableHighAccuracy: false,
+                maximumAge: 60000 // 1 minute cache
+              }
+            );
+          } else {
+            // Other error
+            setPermissions(prev => ({ ...prev, location: 'denied' }));
+            setError('Location access failed. Please try again.');
+            resolve(false);
+          }
+        };
+
+        // Set a manual timeout as backup
+        timeoutId = setTimeout(() => {
+          console.log('⏰ Manual timeout triggered');
+          errorHandler({ code: 3, message: 'Manual timeout' } as GeolocationPositionError);
+        }, 15000); // 15 second manual timeout
+
+        navigator.geolocation.getCurrentPosition(
+          successHandler,
+          errorHandler,
           { 
-            timeout: 10000, 
+            timeout: 12000, // Increased to 12 seconds
             enableHighAccuracy: false,
-            maximumAge: 300000
+            maximumAge: 300000 // 5 minutes cache
           }
         );
       });
@@ -167,13 +233,16 @@ export const usePermissions = () => {
         return false;
       }
 
-      // Always request location permission (this will show prompt if not granted)
+      // Request location permission (will use cached location if available)
       console.log('📍 Requesting location permission...');
       const locationGranted = await requestLocationPermission();
       
       if (!locationGranted) {
+        console.log('⚠️ Location permission failed, but continuing with microphone only...');
+        // For now, allow the app to continue without location
+        // TODO: Make location truly optional in the future
         setIsRequesting(false);
-        return false;
+        return true; // Changed from false to true to allow continuation
       }
 
       setIsRequesting(false);
