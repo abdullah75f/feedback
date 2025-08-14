@@ -36,4 +36,35 @@ export interface SongConfirmationState {
   confirmedSongs: DetectedSong[];
   uncertainSongs: DetectedSong[];
   isProcessing: boolean;
+}
+
+// New types for Step 2 - Post-Confirmation Prompts
+export interface VenueData {
+  name: string;
+  address: string;
+  coordinates: { lat: number; lng: number };
+  placeId?: string;
+  isManualEntry?: boolean;
+}
+
+export interface FinancialData {
+  grossTicketSales: number;
+  currency: 'EUR' | 'GBP' | 'USD' | 'AUD';
+}
+
+export interface LPRSubmission {
+  submitLPR: boolean;
+  venue: VenueData;
+  financial: FinancialData;
+  confirmedSongs: DetectedSong[];
+}
+
+export type PostConfirmationStep = 'venue' | 'financial' | 'lpr' | 'complete';
+
+export interface PostConfirmationState {
+  currentStep: PostConfirmationStep;
+  venue: VenueData | null;
+  financial: FinancialData | null;
+  lprSubmission: boolean | null;
+  isVisible: boolean;
 } 
