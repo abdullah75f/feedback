@@ -1,0 +1,45 @@
+from sqlmodel import SQLModel, Field, Relationship
+from typing import Optional, List
+from datetime import datetime, timezone
+import enum
+import uuid
+
+class Currency(enum.Enum):
+    EUR = "EUR"
+    GBP = "GBP"
+    USD = "USD"
+    AUD = "AUD"
+
+class Performance(SQLModel, table=True):
+    id: str | None = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    
+    # User Information (required)
+    user_id: str = Field(foreign_key="user.id", index=True)
+    
+    # Recording Information (optional for now)
+    recording_id: Optional[str] = Field(default=None, index=True)
+    
+    # Venue Information
+    venue_name: str = Field(max_length=255)
+    venue_address: str = Field(max_length=500)
+    venue_lat: Optional[float] = Field(default=None)
+    venue_lng: Optional[float] = Field(default=None)
+    venue_place_id: Optional[str] = Field(max_length=255, default=None)  # Foursquare place ID
+    
+    # Financial Information
+    gross_ticket_sales: float = Field()
+    currency: Currency = Field(default=Currency.USD)
+    
+    # LPR Submission
+    submit_lpr: bool = Field(default=False)
+    
+    # Status
+    is_completed: bool = Field(default=False)
+    
+    # Timestamps
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    
+    # Relationships
+    user: "User" = Relationship(back_populates="performances")
+    confirmed_songs: List["ConfirmedSong"] = Relationship(back_populates="performance")

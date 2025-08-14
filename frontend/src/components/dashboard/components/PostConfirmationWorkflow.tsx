@@ -1,0 +1,235 @@
+import { useState } from 'react';
+import type { 
+  VenueData, 
+  FinancialData, 
+  LPRSubmission, 
+  DetectedSong,
+  PostConfirmationStep 
+} from '../types';
+import { VenueConfirmationModal } from './VenueConfirmationModal';
+import { FinancialDataModal } from './FinancialDataModal';
+import { LPRSubmissionModal } from './LPRSubmissionModal';
+import { createPerformance } from '../../../api/api';
+
+interface PostConfirmationWorkflowProps {
+  isVisible: boolean;
+  confirmedSongs: DetectedSong[];
+  coordinates: { lat: number; lng: number } | null;
+  onComplete: (submission: LPRSubmission) => void;
+  onCancel: () => void;
+}
+
+export const PostConfirmationWorkflow = ({
+  isVisible,
+  confirmedSongs,
+  coordinates,
+  onComplete,
+  onCancel
+}: PostConfirmationWorkflowProps) => {
+  const [currentStep, setCurrentStep] = useState<PostConfirmationStep>('venue');
+  const [venue, setVenue] = useState<VenueData | null>(null);
+  const [financial, setFinancial] = useState<FinancialData | null>(null);
+  const [lprSubmission, setLprSubmission] = useState<boolean | null>(null);
+
+  const handleVenueConfirm = (venueData: VenueData) => {
+    setVenue(venueData);
+    setCurrentStep('financial');
+  };
+
+  const handleFinancialConfirm = (financialData: FinancialData) => {
+    setFinancial(financialData);
+    setCurrentStep('lpr');
+  };
+
+  const handleLPRConfirm = async (submitLPR: boolean) => {
+    setLprSubmission(submitLPR);
+    
+    // Complete the workflow
+    if (venue && financial) {
+      const submission: LPRSubmission = {
+        submitLPR,
+        venue,
+        financial,
+        confirmedSongs
+      };
+      
+      // Send to backend
+      try {
+        const performanceData = {
+          recording_id: `recording_${Date.now()}`, // Generate a temporary recording ID
+          venue: {
+            name: venue.name,
+            address: venue.address,
+            lat: venue.coordinates.lat,
+            lng: venue.coordinates.lng,
+            place_id: venue.placeId
+          },
+          financial: {
+            gross_ticket_sales: financial.grossTicketSales,
+            currency: financial.currency
+          },
+          lpr_submission: {
+            submit_lpr: submitLPR
+          },
+          confirmed_songs: confirmedSongs.map(song => ({
+            detected_song_id: `detected_${Date.now()}_${Math.random()}`, // Generate temporary ID
+            final_song_name: song.song.split('/')[1] || song.song,
+            final_artist_name: song.song.split('/')[0] || 'Unknown Artist',
+            is_included: true
+          }))
+        };
+        
+        const response = await createPerformance(performanceData);
+        if (response.ok) {
+          console.log('✅ Performance created successfully:', response.data);
+        } else {
+          console.error('❌ Failed to create performance:', response.data);
+        }
+      } catch (error) {
+        console.error('❌ Error creating performance:', error);
+      }
+      
+      onComplete(submission);
+    }
+  };
+
+  const handleBack = () => {
+    switch (currentStep) {
+      case 'financial':
+        setCurrentStep('venue');
+        break;
+      case 'lpr':
+        setCurrentStep('financial');
+        break;
+    }
+  };
+
+  const handleCancel = () => {
+    // Reset state
+    setCurrentStep('venue');
+    setVenue(null);
+    setFinancial(null);
+    setLprSubmission(null);
+    onCancel();
+  };
+
+  const getStepTitle = () => {
+    switch (currentStep) {
+      case 'venue':
+        return 'Step 1: Confirm Venue';
+      case 'financial':
+        return 'Step 2: Financial Information';
+      case 'lpr':
+        return 'Step 3: LPR Submission';
+      default:
+        return '';
+    }
+  };
+
+  const getStepDescription = () => {
+    switch (currentStep) {
+      case 'venue':
+        return 'Confirm or edit the venue information for your performance';
+      case 'financial':
+        return 'Enter the gross ticket sales for your performance';
+      case 'lpr':
+        return 'Choose whether to submit your Live Performance Return';
+      default:
+        return '';
+    }
+  };
+
+  if (!isVisible) return null;
+
+  return (
+    <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full shadow-2xl border border-white/20">
+        {/* Header with Progress */}
+        <div className="p-6 border-b border-gray-200">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">
+              {getStepTitle()}
+            </h2>
+            <button
+              onClick={handleCancel}
+              className="text-gray-400 hover:text-gray-600"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          
+          {/* Progress Bar */}
+          <div className="mb-4">
+            <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+              <span>Progress</span>
+              <span>{currentStep === 'venue' ? '1' : currentStep === 'financial' ? '2' : '3'}/3</span>
+            </div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div 
+                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                style={{ 
+                  width: currentStep === 'venue' ? '33%' : currentStep === 'financial' ? '66%' : '100%' 
+                }}
+              ></div>
+            </div>
+          </div>
+          
+          <p className="text-sm text-gray-600">
+            {getStepDescription()}
+          </p>
+        </div>
+
+        {/* Step Content */}
+        <div className="p-6">
+          {/* Venue Step */}
+          {currentStep === 'venue' && (
+            <VenueConfirmationModal
+              isVisible={true}
+              coordinates={coordinates}
+              onConfirm={handleVenueConfirm}
+              onCancel={handleCancel}
+            />
+          )}
+
+          {/* Financial Step */}
+          {currentStep === 'financial' && (
+            <FinancialDataModal
+              isVisible={true}
+              onConfirm={handleFinancialConfirm}
+              onCancel={handleCancel}
+              onBack={handleBack}
+            />
+          )}
+
+          {/* LPR Step */}
+          {currentStep === 'lpr' && (
+            <LPRSubmissionModal
+              isVisible={true}
+              onConfirm={handleLPRConfirm}
+              onCancel={handleCancel}
+              onBack={handleBack}
+            />
+          )}
+        </div>
+
+        {/* Summary Footer */}
+        {(currentStep === 'financial' || currentStep === 'lpr') && (
+          <div className="p-6 border-t border-gray-200 bg-gray-50">
+            <div className="text-sm text-gray-600">
+              <div className="font-medium mb-2">Summary:</div>
+              {venue && (
+                <div className="mb-1">📍 Venue: {venue.name}</div>
+              )}
+              {financial && (
+                <div className="mb-1">💰 Sales: {financial.grossTicketSales} {financial.currency}</div>
+              )}
+              <div>🎵 Songs: {confirmedSongs.length} confirmed</div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
