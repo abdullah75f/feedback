@@ -1,0 +1,67 @@
+from sqlmodel import Session, select
+from typing import List, Optional
+from datetime import datetime, timezone
+import uuid
+
+from ..models.performance import Performance
+from ..models.confirmed_song import ConfirmedSong
+from ..schemas.performance import PerformanceCreate
+
+class PerformanceCRUD:
+    
+    @staticmethod
+    async def create_performance(db: Session, performance_data: PerformanceCreate, user_id: str) -> Performance:
+        """Create a new performance record with all related data"""
+        print(f"📝 Creating performance record for user: {user_id}")
+        
+        # Create performance record
+        performance = Performance(
+            user_id=user_id,
+            recording_id=performance_data.recording_id or None,
+            venue_name=performance_data.venue.name,
+            venue_address=performance_data.venue.address,
+            venue_lat=performance_data.venue.lat,
+            venue_lng=performance_data.venue.lng,
+            venue_place_id=performance_data.venue.place_id,
+            gross_ticket_sales=performance_data.financial.gross_ticket_sales,
+            currency=performance_data.financial.currency,
+            submit_lpr=performance_data.lpr_submission.submit_lpr,
+            is_completed=True
+        )
+        
+        print(f"📝 Adding performance to database...")
+        db.add(performance)
+        print(f"📝 Committing to database...")
+        await db.commit()
+        print(f"📝 Refreshing performance object...")
+        await db.refresh(performance)
+        print(f"📝 Performance created with ID: {performance.id}")
+        
+        # Create confirmed songs
+        for song_data in performance_data.confirmed_songs:
+            confirmed_song = ConfirmedSong(
+                performance_id=performance.id,
+                detected_song_id=song_data.detected_song_id or None,
+                final_song_name=song_data.final_song_name,
+                final_artist_name=song_data.final_artist_name,
+                is_included=song_data.is_included
+            )
+            db.add(confirmed_song)
+        
+        await db.commit()
+        return performance
+    
+    @staticmethod
+    async def get_performance(db: Session, performance_id: str) -> Optional[Performance]:
+        """Get a performance by ID"""
+        statement = select(Performance).where(Performance.id == performance_id)
+        result = await db.exec(statement)
+        return result.first()
+    
+    @staticmethod
+    async def get_performance_by_recording(db: Session, recording_id: str) -> Optional[Performance]:
+        """Get a performance by recording ID"""
+        statement = select(Performance).where(Performance.recording_id == recording_id)
+        result = await db.exec(statement)
+        return result.first()
+
