@@ -217,3 +217,67 @@ export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal)
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, data };
 }
+
+// Performance API functions
+export async function createPerformance(performanceData: any) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/performances/`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(performanceData),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getPerformance(performanceId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/performances/${performanceId}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getPerformanceByRecording(recordingId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/performances/recording/${recordingId}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+
+export async function lookupVenue(lat: number, lng: number) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/performances/venues/lookup?lat=${lat}&lng=${lng}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getUserPerformances() {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/performances/`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
