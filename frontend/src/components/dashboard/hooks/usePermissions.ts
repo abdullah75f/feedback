@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 
 interface PermissionStatus {
   microphone: 'granted' | 'denied' | 'prompt' | 'not-supported';
@@ -100,108 +101,77 @@ export const usePermissions = () => {
 
       console.log('📍 Requesting location permission (will show prompt)...');
 
-      // First, check if we already have location permission by trying a quick request
-      const quickLocationCheck = () => {
-        return new Promise<boolean>((quickResolve) => {
-          const quickTimeout = setTimeout(() => {
-            quickResolve(false);
-          }, 3000); // Quick 3-second check
+      // Chrome-specific optimization: Try with different strategies
+      const tryLocationWithStrategy = (strategy: 'quick' | 'standard' | 'fallback') => {
+        const configs = {
+          quick: { timeout: 2000, enableHighAccuracy: false, maximumAge: 300000 },
+          standard: { timeout: 10000, enableHighAccuracy: false, maximumAge: 300000 },
+          fallback: { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
+        };
+        
+        return new Promise<boolean>((resolve) => {
+          const config = configs[strategy];
+          const timeoutId = setTimeout(() => {
+            console.log(`⏰ ${strategy} strategy timeout`);
+            resolve(false);
+          }, config.timeout + 1000);
 
           navigator.geolocation.getCurrentPosition(
             (position) => {
-              clearTimeout(quickTimeout);
-              console.log('✅ Location already available:', position.coords);
+              clearTimeout(timeoutId);
+              console.log(`✅ Location obtained with ${strategy} strategy:`, position.coords);
               setPermissions(prev => ({ ...prev, location: 'granted' }));
               setError(null);
-              quickResolve(true);
+              resolve(true);
             },
             (err) => {
-              clearTimeout(quickTimeout);
-              console.log('📍 Quick location check failed, proceeding with full request...');
-              quickResolve(false);
+              clearTimeout(timeoutId);
+              console.log(`❌ ${strategy} strategy failed:`, err.code, err.message);
+              resolve(false);
             },
-            { 
-              timeout: 3000,
-              enableHighAccuracy: false,
-              maximumAge: 60000 // 1 minute cache
-            }
+            config
           );
         });
       };
 
-      // Try quick check first
-      const quickSuccess = await quickLocationCheck();
+
+
+
+
+      // Try different strategies for Chrome compatibility
+      console.log('🔄 Trying location strategies...');
+      
+      // Strategy 1: Quick check (cached location)
+      const quickSuccess = await tryLocationWithStrategy('quick');
       if (quickSuccess) {
         return true;
       }
-
-      // If quick check failed, proceed with full request
-      return new Promise((resolve) => {
-        let timeoutId: NodeJS.Timeout;
-        
-        const successHandler = (position: GeolocationPosition) => {
-          if (timeoutId) clearTimeout(timeoutId);
-          console.log('✅ Location permission granted!', position.coords);
-          setPermissions(prev => ({ ...prev, location: 'granted' }));
-          setError(null);
-          resolve(true);
-        };
-
-        const errorHandler = (err: GeolocationPositionError) => {
-          if (timeoutId) clearTimeout(timeoutId);
-          console.error('❌ Location error:', err.code, err.message);
-          
-          if (err.code === 1) {
-            // Permission denied by user
-            setPermissions(prev => ({ ...prev, location: 'denied' }));
-            setError('Location permission denied. Please allow location access and try again.');
-            resolve(false);
-          } else if (err.code === 2) {
-            // Position unavailable - but permission might be granted
-            setPermissions(prev => ({ ...prev, location: 'granted' }));
-            setError(null);
-            resolve(true);
-          } else if (err.code === 3) {
-            // Timeout - try with a shorter timeout as fallback
-            console.log('⏰ Location timeout, trying with shorter timeout...');
-            navigator.geolocation.getCurrentPosition(
-              successHandler,
-              (fallbackErr) => {
-                console.error('❌ Fallback location request failed:', fallbackErr.code, fallbackErr.message);
-                setPermissions(prev => ({ ...prev, location: 'denied' }));
-                setError('Location access timeout. Please check your location settings and try again.');
-                resolve(false);
-              },
-              { 
-                timeout: 5000, 
-                enableHighAccuracy: false,
-                maximumAge: 60000 // 1 minute cache
-              }
-            );
-          } else {
-            // Other error
-            setPermissions(prev => ({ ...prev, location: 'denied' }));
-            setError('Location access failed. Please try again.');
-            resolve(false);
-          }
-        };
-
-        // Set a manual timeout as backup
-        timeoutId = setTimeout(() => {
-          console.log('⏰ Manual timeout triggered');
-          errorHandler({ code: 3, message: 'Manual timeout' } as GeolocationPositionError);
-        }, 15000); // 15 second manual timeout
-
-        navigator.geolocation.getCurrentPosition(
-          successHandler,
-          errorHandler,
-          { 
-            timeout: 12000, // Increased to 12 seconds
-            enableHighAccuracy: false,
-            maximumAge: 300000 // 5 minutes cache
-          }
-        );
-      });
+      
+      // Strategy 2: Standard request
+      const standardSuccess = await tryLocationWithStrategy('standard');
+      if (standardSuccess) {
+        return true;
+      }
+      
+      // Strategy 3: Fallback with high accuracy (for Chrome CoreLocation issues)
+      const fallbackSuccess = await tryLocationWithStrategy('fallback');
+      if (fallbackSuccess) {
+        return true;
+      }
+      
+      // Strategy 4: IP-based geolocation (when CoreLocation fails)
+      console.log('🌐 CoreLocation failed, trying IP-based location...');
+      const ipLocation = await getLocationWithFallback();
+      if (ipLocation) {
+        console.log('✅ IP-based location successful');
+        return true;
+      }
+      
+      // All strategies failed
+      console.error('❌ All location strategies failed');
+      setPermissions(prev => ({ ...prev, location: 'denied' }));
+      setError('Location access failed. Please check your location settings and try again.');
+      return false;
     } catch (err: any) {
       setPermissions(prev => ({ ...prev, location: 'denied' }));
       setError('Location access is not supported in this browser');
