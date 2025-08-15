@@ -3,7 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import SQLModel
 from contextlib import asynccontextmanager
 from app.db.database import engine
-from app.models.user import User  
+from app.models.user import User
+from app.models.song import Song
+from app.models.performance import Performance
+from app.models.confirmed_song import ConfirmedSong  
 
 from app.api.api import api_router
 

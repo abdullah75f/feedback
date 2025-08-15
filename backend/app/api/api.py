@@ -1,10 +1,11 @@
 from fastapi import APIRouter
-from app.api.endpoints import users, auth, songs
+from app.api.endpoints import users, auth, songs, performances
 
 api_router = APIRouter()
 
 api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
 api_router.include_router(users.router, prefix="/users", tags=["users"]) 
-api_router.include_router(songs.router, prefix="/songs", tags=["songs"]) 
+api_router.include_router(songs.router, prefix="/songs", tags=["songs"])
+api_router.include_router(performances.router, prefix="/performances", tags=["performances"]) 
  
  
