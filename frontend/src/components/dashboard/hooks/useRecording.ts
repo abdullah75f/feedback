@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { downsampleTo16k, encodeMp3FromInt16, uint8ToBase64 } from '../../../utils/mp3Encoder';
 import { sendExternalAudioChunk } from '../../../api/api';
+import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 
 export const useRecording = () => {
   const [isRecording, setIsRecording] = useState(false);
@@ -59,39 +60,15 @@ export const useRecording = () => {
     };
   }, []);
 
-  const getLocationData = async () =>
-    new Promise<any>(resolve => {
-      if (!navigator.geolocation) return resolve({});
-      
-      let timeoutId: NodeJS.Timeout;
-      
-      const successHandler = (pos: GeolocationPosition) => {
-        if (timeoutId) clearTimeout(timeoutId);
-        resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-      };
-
-      const errorHandler = (err: GeolocationPositionError) => {
-        if (timeoutId) clearTimeout(timeoutId);
-        console.error('❌ Location error in recording:', err.code, err.message);
-        resolve({});
-      };
-
-      // Set a manual timeout as backup
-      timeoutId = setTimeout(() => {
-        console.log('⏰ Manual timeout triggered in recording');
-        resolve({});
-      }, 15000); // 15 second manual timeout
-
-      navigator.geolocation.getCurrentPosition(
-        successHandler,
-        errorHandler,
-        { 
-          timeout: 12000, // Increased to 12 seconds
-          enableHighAccuracy: false,
-          maximumAge: 300000 // 5 minutes cache
-        }
-      );
-    });
+  const getLocationData = async () => {
+    try {
+      const locationData = await getLocationWithFallback();
+      return locationData ? { latitude: locationData.latitude, longitude: locationData.longitude } : {};
+    } catch (error) {
+      console.error('❌ Location data fetch failed:', error);
+      return {};
+    }
+  };
 
   const waitForLocationAndStartRecording = async () => {
     // Only attempt to fetch location when the user clicks mic (no auto fetch elsewhere)

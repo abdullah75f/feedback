@@ -4,8 +4,9 @@ import { LiveAudioVisualizer } from './AudioVisualizer';
 import { useRecording } from '../hooks/useRecording';
 import { usePermissions } from '../hooks/usePermissions';
 import { SongConfirmationModal } from './SongConfirmationModal';
+import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
 import { simulateSongDetection } from '../data/mockSongDetection';
-import type { DetectedSong } from '../types';
+import type { DetectedSong, LPRSubmission } from '../types';
 
 // Simple location display component
 const LocationDisplay = ({ location }: { location: string }) => {
@@ -51,6 +52,10 @@ export const RecordingControl = () => {
   const [showSongConfirmation, setShowSongConfirmation] = useState(false);
   const [detectedSongs, setDetectedSongs] = useState<DetectedSong[]>([]);
   const [isProcessingSongs, setIsProcessingSongs] = useState(false);
+  
+  // Post-confirmation workflow state
+  const [showPostConfirmation, setShowPostConfirmation] = useState(false);
+  const [confirmedSongs, setConfirmedSongs] = useState<DetectedSong[]>([]);
   const onMicToggle = async () => {
     if (!isRecording) {
       const ok = await requestAllPermissions();
@@ -81,14 +86,29 @@ export const RecordingControl = () => {
 
   const handleSongConfirmation = (confirmedSongs: DetectedSong[]) => {
     console.log('Confirmed songs:', confirmedSongs);
-    // TODO: Send confirmed songs to backend
+    setConfirmedSongs(confirmedSongs);
     setShowSongConfirmation(false);
     setDetectedSongs([]);
+    
+    // Start post-confirmation workflow
+    setShowPostConfirmation(true);
   };
 
   const handleSongConfirmationCancel = () => {
     setShowSongConfirmation(false);
     setDetectedSongs([]);
+  };
+
+  const handlePostConfirmationComplete = (submission: LPRSubmission) => {
+    console.log('Post-confirmation complete:', submission);
+    // TODO: Send submission to backend
+    setShowPostConfirmation(false);
+    setConfirmedSongs([]);
+  };
+
+  const handlePostConfirmationCancel = () => {
+    setShowPostConfirmation(false);
+    setConfirmedSongs([]);
   };
   const [location, setLocation] = useState<string>('Tap mic to allow location');
   
@@ -351,6 +371,15 @@ export const RecordingControl = () => {
         onConfirm={handleSongConfirmation}
         onCancel={handleSongConfirmationCancel}
         isProcessing={isProcessingSongs}
+      />
+
+      {/* Post-Confirmation Workflow */}
+      <PostConfirmationWorkflow
+        isVisible={showPostConfirmation}
+        confirmedSongs={confirmedSongs}
+        coordinates={locationData ? { lat: locationData.latitude, lng: locationData.longitude } : null}
+        onComplete={handlePostConfirmationComplete}
+        onCancel={handlePostConfirmationCancel}
       />
     </div>
   );
