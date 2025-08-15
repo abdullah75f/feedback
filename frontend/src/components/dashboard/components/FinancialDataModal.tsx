@@ -1,0 +1,174 @@
+import { useState } from 'react';
+import type { FinancialData } from '../types';
+import { 
+  formatCurrency, 
+  parseCurrencyInput, 
+  validateFinancialData, 
+  getCurrencyOptions,
+  getDefaultFinancialData,
+  type SupportedCurrency 
+} from '../../../services/currencyService';
+
+interface FinancialDataModalProps {
+  isVisible: boolean;
+  onConfirm: (financial: FinancialData) => void;
+  onCancel: () => void;
+  onBack: () => void;
+}
+
+export const FinancialDataModal = ({
+  isVisible,
+  onConfirm,
+  onCancel,
+  onBack
+}: FinancialDataModalProps) => {
+  const [financial, setFinancial] = useState<FinancialData>(getDefaultFinancialData());
+  const [inputValue, setInputValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleAmountChange = (value: string) => {
+    setInputValue(value);
+    const parsedAmount = parseCurrencyInput(value);
+    setFinancial(prev => ({ ...prev, grossTicketSales: parsedAmount }));
+    setError(null);
+  };
+
+  const handleCurrencyChange = (currency: SupportedCurrency) => {
+    setFinancial(prev => ({ ...prev, currency }));
+  };
+
+  const handleConfirm = () => {
+    if (!validateFinancialData(financial)) {
+      setError('Please enter a valid ticket sales amount.');
+      return;
+    }
+
+    onConfirm(financial);
+  };
+
+  const formatDisplayAmount = () => {
+    if (financial.grossTicketSales === 0) return '';
+    return formatCurrency(financial.grossTicketSales, financial.currency);
+  };
+
+  if (!isVisible) return null;
+
+  return (
+    <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full shadow-2xl border border-white/20">
+        {/* Header */}
+        <div className="p-6 border-b border-gray-200">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-gray-900">
+              Financial Information
+            </h2>
+            <button
+              onClick={onCancel}
+              className="text-gray-400 hover:text-gray-600"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <p className="text-sm text-gray-600 mt-2">
+            Enter the gross ticket sales for your performance
+          </p>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 overflow-y-auto max-h-[50vh]">
+          <div className="space-y-6">
+            {/* Currency Selection */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Currency
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {getCurrencyOptions().map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => handleCurrencyChange(option.value)}
+                    className={`p-3 text-left rounded-lg border transition-colors ${
+                      financial.currency === option.value
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-gray-200 bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="font-medium">{option.label}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Amount Input */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Gross Ticket Sales
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
+                  {formatCurrency(0, financial.currency).replace('0.00', '')}
+                </span>
+                <input
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => handleAmountChange(e.target.value)}
+                  className="w-full pl-8 pr-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="0.00"
+                />
+              </div>
+              {financial.grossTicketSales > 0 && (
+                <div className="mt-2 text-sm text-gray-600">
+                  Formatted: {formatDisplayAmount()}
+                </div>
+              )}
+            </div>
+
+            {/* Error Display */}
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                <div className="text-red-600 text-sm">{error}</div>
+              </div>
+            )}
+
+            {/* Summary */}
+            {financial.grossTicketSales > 0 && (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                <div className="text-sm text-green-600 mb-1">Summary</div>
+                <div className="font-medium text-green-800">
+                  Total: {formatDisplayAmount()}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="p-6 border-t border-gray-200 bg-gray-50">
+          <div className="flex space-x-3">
+            <button
+              onClick={onBack}
+              className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              Back
+            </button>
+            <button
+              onClick={onCancel}
+              className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleConfirm}
+              disabled={!validateFinancialData(financial)}
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Continue
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
