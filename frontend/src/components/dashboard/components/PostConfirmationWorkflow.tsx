@@ -189,7 +189,7 @@ export const PostConfirmationWorkflow = ({
               isVisible={true}
               coordinates={coordinates}
               onConfirm={handleVenueConfirm}
-              onCancel={handleCancel}
+              onCancel={onCancel}
             />
           )}
 
