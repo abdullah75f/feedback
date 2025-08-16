@@ -25,6 +25,7 @@ class Performance(SQLModel, table=True):
     venue_lat: Optional[float] = Field(default=None)
     venue_lng: Optional[float] = Field(default=None)
     venue_place_id: Optional[str] = Field(max_length=255, default=None)  # Foursquare place ID
+    venue_country: Optional[str] = Field(max_length=100, default=None)  # Country for dashboard
     
     # Financial Information
     gross_ticket_sales: float = Field()

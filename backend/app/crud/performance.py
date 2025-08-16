@@ -23,6 +23,7 @@ class PerformanceCRUD:
             venue_lat=performance_data.venue.lat,
             venue_lng=performance_data.venue.lng,
             venue_place_id=performance_data.venue.place_id,
+            venue_country=performance_data.venue.country,
             gross_ticket_sales=performance_data.financial.gross_ticket_sales,
             currency=performance_data.financial.currency,
             submit_lpr=performance_data.lpr_submission.submit_lpr,
