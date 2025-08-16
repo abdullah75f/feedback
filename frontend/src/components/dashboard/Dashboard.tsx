@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
 
 // Import types
@@ -11,7 +11,7 @@ import { UploadSection } from './components/UploadSection';
 import { SongsList } from './components/SongsList';
 import { RecordingControl } from './components/RecordingControl';
 import { SetHistoryTable } from './components/SetHistoryTable';
-import { BottomNavigation } from './components/BottomNavigation';
+import BottomNavigation from './components/BottomNavigation';
 
 // Import icons
 import { UserIcon } from './icons/NavigationIcons';
@@ -24,10 +24,20 @@ import { sampleSetHistory } from './data/sampleData';
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<TabType>('upload');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  // Sync tab with URL parameters
+  useEffect(() => {
+    const urlParams = new URLSearchParams(location.search);
+    const tabParam = urlParams.get('tab') as TabType;
+    if (tabParam && (tabParam === 'upload' || tabParam === 'track')) {
+      setActiveTab(tabParam);
+    }
+  }, [location.search]);
 
   // Close user menu when clicking outside
   useEffect(() => {
@@ -42,6 +52,11 @@ export default function Dashboard() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab);
+    navigate(`/dashboard?tab=${tab}`);
+  };
 
   const handleSongUploaded = (song: Song) => {
     // Trigger refresh of songs list immediately with a small delay
@@ -107,7 +122,7 @@ export default function Dashboard() {
       <div className="border-b border-gray-200 bg-white">
         <nav className="flex px-2 md:px-4">
           <button
-            onClick={() => setActiveTab('upload')}
+            onClick={() => handleTabChange('upload')}
             className={`flex-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'upload'
                 ? 'border-black text-black'
@@ -117,7 +132,7 @@ export default function Dashboard() {
             Upload Songs
           </button>
           <button
-            onClick={() => setActiveTab('track')}
+            onClick={() => handleTabChange('track')}
             className={`flex-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'track'
                 ? 'border-black text-black'
@@ -126,7 +141,6 @@ export default function Dashboard() {
           >
             Track Your Set
           </button>
-
         </nav>
       </div>
 
@@ -149,8 +163,6 @@ export default function Dashboard() {
             <SetHistoryTable setHistory={sampleSetHistory} />
           </div>
         )}
-
-
       </main>
 
       {/* Bottom Navigation */}
