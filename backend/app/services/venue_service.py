@@ -63,7 +63,8 @@ class VenueService:
                             address=self._format_foursquare_address(venue),
                             lat=lat,
                             lng=lng,
-                            place_id=venue.get("fsq_id")
+                            place_id=venue.get("fsq_id"),
+                            country=venue.get("location", {}).get("country")
                         )
                 
                 return None
@@ -98,7 +99,8 @@ class VenueService:
                             name=venue_name,
                             address=address,
                             lat=lat,
-                            lng=lng
+                            lng=lng,
+                            country=data.get("countryName")
                         )
                     
                     # Fallback: use locality and country
@@ -107,7 +109,8 @@ class VenueService:
                             name=f"{data['locality']}, {data['countryName']}",
                             address=address,
                             lat=lat,
-                            lng=lng
+                            lng=lng,
+                            country=data.get("countryName")
                         )
                 
                 return None
