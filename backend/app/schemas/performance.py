@@ -16,6 +16,7 @@ class VenueData(BaseModel):
     lat: Optional[float] = None
     lng: Optional[float] = None
     place_id: Optional[str] = None
+    country: Optional[str] = None
 
 class FinancialData(BaseModel):
     gross_ticket_sales: float = Field(..., gt=0)
@@ -58,3 +59,4 @@ class VenueLookupResponse(BaseModel):
     lat: float
     lng: float
     place_id: Optional[str] = None
+    country: Optional[str] = None

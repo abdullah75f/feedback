@@ -68,3 +68,39 @@ export interface PostConfirmationState {
   lprSubmission: boolean | null;
   isVisible: boolean;
 } 
+
+// Dashboard Types
+export interface DashboardSummary {
+  total_performances_this_year: number;
+  total_works_performed_this_year: number;
+  total_royalties_calculated: number;
+  most_performed_work: string | null;
+}
+
+export interface PerformanceHistoryItem {
+  id: string;
+  date: string;
+  venue: string;
+  country: string;
+  gross_ticket_sales: number;
+  currency: string;
+  works_performed: number;
+}
+
+export interface SongDetail {
+  title: string;
+  artist: string;
+  iswc_code: string | null;
+  song_split_percentage: number | null;
+  rightsholder_name: string | null;
+}
+
+export interface PerformanceDetail {
+  id: string;
+  date: string;
+  venue: string;
+  country: string;
+  gross_ticket_sales: number;
+  currency: string;
+  songs: SongDetail[];
+} 
