@@ -17,7 +17,7 @@ from app.crud.song import (
 )
 from app.services.audio_service import audio_service
 from app.services.audd_service import audd_service
-from app.services.s3_service import s3_service  # Replaced Cloudinary with S3
+from app.services.s3_service import s3_service
 import tempfile
 import os
 import logging
@@ -35,19 +35,10 @@ from pydantic import BaseModel
 def generate_s3_url(s3_key: str) -> str:
     """Generate S3 URL from key using environment variables"""
     bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+    region = os.getenv("AWS_S3_REGION", "eu-north-1")
     
     if not bucket_name:
         raise ValueError("AWS_S3_BUCKET_NAME environment variable is required")
-    
-    # Use boto3 to automatically detect the bucket region
-    try:
-        s3_client = boto3.client('s3')
-        bucket_location = s3_client.get_bucket_location(Bucket=bucket_name)
-        region = bucket_location['LocationConstraint'] or 'us-east-1'  # us-east-1 is default
-        logger.info(f"Detected S3 bucket region: {region}")
-    except Exception as e:
-        logger.warning(f"Could not detect bucket region, using eu-north-1 as fallback: {e}")
-        region = "eu-north-1"  # Fallback to known region
     
     return f"https://{bucket_name}.s3.{region}.amazonaws.com/{s3_key}"
 
@@ -414,8 +405,15 @@ def extract_nonce_from_encrypted_file(s3_key: str) -> str:
     """Extract nonce from encrypted file using boto3"""
     try:
         import boto3
-        s3_client = boto3.client('s3')
         bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+        region = os.getenv("AWS_S3_REGION", "eu-north-1")
+        
+        s3_client = boto3.client(
+            's3',
+            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            region_name=region
+        )
         
         # Download first 12 bytes (nonce) from S3
         response = s3_client.get_object(Bucket=bucket_name, Key=s3_key, Range='bytes=0-11')
@@ -769,8 +767,15 @@ async def stream_audio(
             logger.info(f"Streaming audio for song {song_id}, S3 key: {song.s3_key}")
             
             # Download encrypted file from S3 using boto3
-            s3_client = boto3.client('s3')
             bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+            region = os.getenv("AWS_S3_REGION", "eu-north-1")
+            
+            s3_client = boto3.client(
+                's3',
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                region_name=region
+            )
             
             response = s3_client.get_object(Bucket=bucket_name, Key=song.s3_key)
             encrypted_data = response['Body'].read()
