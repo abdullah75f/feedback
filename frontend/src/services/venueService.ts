@@ -18,9 +18,14 @@ export const lookupVenueFromCoordinates = async (
         name: venueData.name,
         address: venueData.address,
         coordinates: { lat: venueData.lat, lng: venueData.lng },
-        placeId: venueData.place_id,
         isManualEntry: false
       };
+    }
+    
+    // Log the error response for debugging
+    if (!response.ok) {
+      console.error('❌ Venue lookup failed');
+      console.error('❌ Response:', response);
     }
     
     return null;

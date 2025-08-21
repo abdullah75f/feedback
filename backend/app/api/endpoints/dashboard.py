@@ -103,11 +103,24 @@ async def get_performance_history(
         )
         works_count = works_result.first() or 0
         
+        # Derive country from coordinates if available, otherwise use "Unknown"
+        country = "Unknown"
+        if performance.venue_lat and performance.venue_lng:
+            try:
+                # Use venue service to get country from coordinates
+                from ...services.venue_service import VenueService
+                venue_service = VenueService()
+                venue_data = await venue_service.lookup_venue(performance.venue_lat, performance.venue_lng)
+                if venue_data and venue_data.country:
+                    country = venue_data.country
+            except Exception as e:
+                print(f"Failed to lookup country for performance {performance.id}: {e}")
+        
         history_items.append(PerformanceHistoryItem(
             id=performance.id,
             date=performance.created_at,
             venue=performance.venue_name,
-            country=performance.venue_country or "Unknown",
+            country=country,
             gross_ticket_sales=performance.gross_ticket_sales,
             currency=performance.currency.value,
             works_performed=works_count
@@ -153,11 +166,24 @@ async def get_performance_detail(
             rightsholder_name=song.rightsholder_name
         ))
     
+    # Derive country from coordinates if available, otherwise use "Unknown"
+    country = "Unknown"
+    if performance.venue_lat and performance.venue_lng:
+        try:
+            # Use venue service to get country from coordinates
+            from ...services.venue_service import VenueService
+            venue_service = VenueService()
+            venue_data = await venue_service.lookup_venue(performance.venue_lat, performance.venue_lng)
+            if venue_data and venue_data.country:
+                country = venue_data.country
+        except Exception as e:
+            print(f"Failed to lookup country for performance {performance.id}: {e}")
+    
     return PerformanceDetail(
         id=performance.id,
         date=performance.created_at,
         venue=performance.venue_name,
-        country=performance.venue_country or "Unknown",
+        country=country,
         gross_ticket_sales=performance.gross_ticket_sales,
         currency=performance.currency.value,
         songs=song_details

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import type { PerformanceHistoryItem, PerformanceDetail } from '../types';
 import { getPerformanceDetail } from '../../../api/api';
+import { exportPerformanceAsPDF, exportPerformanceAsCSV, exportMultiplePerformancesAsCSV } from '../../../services/exportService';
+import Toast from '../../common/Toast';
 
 interface PerformanceHistoryTableProps {
   performances: PerformanceHistoryItem[];
@@ -11,6 +13,14 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
   const [selectedPerformance, setSelectedPerformance] = useState<PerformanceDetail | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [exportingPDF, setExportingPDF] = useState(false);
+  const [exportingCSV, setExportingCSV] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; isVisible: boolean }>({
+    message: '',
+    type: 'info',
+    isVisible: false
+  });
 
   const handleViewDetails = async (performanceId: string) => {
     setLoadingDetails(true);
@@ -22,6 +32,75 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
       console.error('Failed to load performance details:', error);
     } finally {
       setLoadingDetails(false);
+    }
+  };
+
+  const handleExportPDF = async (performance: PerformanceDetail) => {
+    setExportingPDF(true);
+    setExportError(null);
+    try {
+      await exportPerformanceAsPDF(performance);
+      setToast({
+        message: 'PDF report generated successfully!',
+        type: 'success',
+        isVisible: true
+      });
+    } catch (error) {
+      console.error('Failed to export PDF:', error);
+      setExportError('Failed to export PDF. Please try again.');
+      setToast({
+        message: 'Failed to generate PDF report',
+        type: 'error',
+        isVisible: true
+      });
+    } finally {
+      setExportingPDF(false);
+    }
+  };
+
+  const handleExportCSV = async (performance: PerformanceDetail) => {
+    setExportingCSV(true);
+    setExportError(null);
+    try {
+      exportPerformanceAsCSV(performance);
+      setToast({
+        message: 'CSV report generated successfully!',
+        type: 'success',
+        isVisible: true
+      });
+    } catch (error) {
+      console.error('Failed to export CSV:', error);
+      setExportError('Failed to export CSV. Please try again.');
+      setToast({
+        message: 'Failed to generate CSV report',
+        type: 'error',
+        isVisible: true
+      });
+    } finally {
+      setExportingCSV(false);
+    }
+  };
+
+  const handleExportAllCSV = async () => {
+    setExportingCSV(true);
+    setExportError(null);
+    try {
+      exportMultiplePerformancesAsCSV(performances);
+      setToast({
+        message: 'All performances exported to CSV successfully!',
+        type: 'success',
+        isVisible: true
+      });
+    } catch (error) {
+      console.error('Failed to export CSV:', error);
+      setExportError('Failed to export CSV. Please try again.');
+      setToast({
+        message: 'Failed to export performances to CSV',
+        type: 'error',
+        isVisible: true
+      });
+    } finally {
+      setExportingCSV(false);
     }
   };
 
@@ -97,9 +176,41 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
 
   return (
     <>
+      {/* Toast Notification */}
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
+      />
+      
       <div className="bg-white rounded-lg shadow">
-        <div className="px-6 py-4 border-b border-gray-200">
+        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <h2 className="text-xl font-semibold text-gray-900">Performance History</h2>
+          <div className="flex items-center space-x-3">
+            <button
+              onClick={handleExportAllCSV}
+              disabled={exportingCSV || performances.length === 0}
+              className="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {exportingCSV ? (
+                <>
+                  <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-gray-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Exporting...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  Export All CSV
+                </>
+              )}
+            </button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
@@ -313,13 +424,72 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
 
             {/* Footer */}
             <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-              <div className="flex justify-end">
-                <button
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
-                >
-                  Close
-                </button>
+              <div className="flex items-center justify-between">
+                {/* Export Error Message */}
+                {exportError && (
+                  <div className="text-red-600 text-sm flex items-center">
+                    <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    {exportError}
+                  </div>
+                )}
+                
+                {/* Export Buttons */}
+                <div className="flex items-center space-x-3">
+                  <button
+                    onClick={() => handleExportPDF(selectedPerformance)}
+                    disabled={exportingPDF}
+                    className="inline-flex items-center px-4 py-2 border border-red-300 shadow-sm text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {exportingPDF ? (
+                      <>
+                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-red-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Generating PDF...
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                        </svg>
+                        Export PDF
+                      </>
+                    )}
+                  </button>
+                  
+                  <button
+                    onClick={() => handleExportCSV(selectedPerformance)}
+                    disabled={exportingCSV}
+                    className="inline-flex items-center px-4 py-2 border border-green-300 shadow-sm text-sm font-medium rounded-md text-green-700 bg-white hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {exportingCSV ? (
+                      <>
+                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Generating CSV...
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        Export CSV
+                      </>
+                    )}
+                  </button>
+                  
+                  <button
+                    onClick={() => setIsModalOpen(false)}
+                    className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </div>
