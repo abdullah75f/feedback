@@ -43,7 +43,6 @@ export interface VenueData {
   name: string;
   address: string;
   coordinates: { lat: number; lng: number };
-  placeId?: string;
   isManualEntry?: boolean;
 }
 

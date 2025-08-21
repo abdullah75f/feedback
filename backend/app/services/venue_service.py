@@ -63,7 +63,6 @@ class VenueService:
                             address=self._format_foursquare_address(venue),
                             lat=lat,
                             lng=lng,
-                            place_id=venue.get("fsq_id"),
                             country=venue.get("location", {}).get("country")
                         )
                 

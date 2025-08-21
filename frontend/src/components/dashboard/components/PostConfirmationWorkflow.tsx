@@ -61,8 +61,7 @@ export const PostConfirmationWorkflow = ({
             name: venue.name,
             address: venue.address,
             lat: venue.coordinates.lat,
-            lng: venue.coordinates.lng,
-            place_id: venue.placeId
+            lng: venue.coordinates.lng
           },
           financial: {
             gross_ticket_sales: financial.grossTicketSales,
