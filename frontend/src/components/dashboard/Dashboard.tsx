@@ -10,7 +10,6 @@ import type { Song } from '../../types/song';
 import { UploadSection } from './components/UploadSection';
 import { SongsList } from './components/SongsList';
 import { RecordingControl } from './components/RecordingControl';
-import { SetHistoryTable } from './components/SetHistoryTable';
 import BottomNavigation from './components/BottomNavigation';
 
 // Import icons
@@ -19,8 +18,7 @@ import { UserIcon } from './icons/NavigationIcons';
 // Import API functions
 import { logoutUser } from '../../api/api';
 
-// Import sample data
-import { sampleSetHistory } from './data/sampleData';
+
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -160,7 +158,6 @@ export default function Dashboard() {
         {activeTab === 'track' && (
           <div className="space-y-4 md:space-y-6 max-w-4xl mx-auto">
             <RecordingControl />
-            <SetHistoryTable setHistory={sampleSetHistory} />
           </div>
         )}
       </main>
