@@ -7,13 +7,7 @@ export interface Song {
   uploadDate: string;
 }
 
-export interface SetHistory {
-  id: string;
-  date: string;
-  duration: string;
-  songs: number;
-  location: string;
-}
+
 
 export interface GradientMicProps {
   recording: boolean;
