@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../assets/Logo_Rectangle_3W(1).png';
 import heroBg from '../assets/image_2025-07-16_12-51-13.png';
@@ -6,13 +6,32 @@ import heroBg from '../assets/image_2025-07-16_12-51-13.png';
 
 const LandingDemo: React.FC = () => {
   const navigate = useNavigate();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   return (
     <div className="w-full min-h-screen bg-black flex flex-col">
       {/* Header (white bar with logo, Try It Now, menu) */}
       <div className="w-full bg-white shadow-md relative flex items-end justify-between px-4 pt-5 pb-2" style={{ minHeight: '110px' }}>
         {/* Left: Try It Now */}
-        <button className="bg-black text-white font-semibold p-2 px-4 text-sm rounded-md shadow border border-black z-10 mb-2 mr-2 ">
+        <button 
+          onClick={() => navigate('/signin')}
+          className="bg-black text-white font-semibold p-2 px-4 text-sm rounded-md shadow border border-black z-10 mb-2 mr-2 hover:bg-gray-900 transition-all active:scale-95"
+        >
           Try It Now
         </button>
         {/* Center: Logo */}
@@ -26,11 +45,42 @@ const LandingDemo: React.FC = () => {
         </div>
         {/* Right: Hamburger (mobile) or Nav (desktop) */}
         {/* Hamburger for mobile only */}
-        <button className="ml-2 p-2 rounded focus:outline-none focus:ring-2 focus:ring-black z-10 mb-2 mt-2 md:hidden">
-          <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="currentColor" className="text-black">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
+        <div className="relative md:hidden" ref={menuRef}>
+          <button 
+            onClick={() => setIsMenuOpen(!isMenuOpen)}
+            className="ml-2 p-2 rounded focus:outline-none focus:ring-2 focus:ring-black z-10 mb-2 mt-2"
+          >
+            <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="currentColor" className="text-black">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          
+          {/* Mobile Menu Dropdown */}
+          {isMenuOpen && (
+            <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 z-50">
+              <div className="py-2">
+                <button
+                  onClick={() => {
+                    navigate('/create-account');
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-3 text-sm font-medium text-black hover:bg-gray-100 transition-colors"
+                >
+                  Sign Up
+                </button>
+                <button
+                  onClick={() => {
+                    navigate('/signin');
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-3 text-sm font-medium text-black hover:bg-gray-100 transition-colors"
+                >
+                  Sign In
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         {/* Desktop navigation (hidden on mobile) */}
         <nav className="hidden md:flex items-center gap-x-8 z-10 mb-2 mt-2">
           <a href="#home" className="text-black font-medium hover:underline transition">Home</a>
