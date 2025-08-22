@@ -288,8 +288,8 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
 
       {/* Performance Details Modal */}
       {isModalOpen && selectedPerformance && (
-        <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 pb-8 z-50">
+          <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
               <div>
@@ -309,7 +309,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-6 min-h-0">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Performance Info */}
                 <div className="space-y-6">
@@ -424,7 +424,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
 
             {/* Footer */}
             <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between min-h-[60px]">
                 {/* Export Error Message */}
                 {exportError && (
                   <div className="text-red-600 text-sm flex items-center">
@@ -436,7 +436,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
                 )}
                 
                 {/* Export Buttons */}
-                <div className="flex items-center space-x-3">
+                <div className="flex items-center space-x-3 ml-auto">
                   <button
                     onClick={() => handleExportPDF(selectedPerformance)}
                     disabled={exportingPDF}
