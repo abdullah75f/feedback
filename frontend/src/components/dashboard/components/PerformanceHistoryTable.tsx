@@ -424,10 +424,10 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
 
             {/* Footer */}
             <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col space-y-3 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
                 {/* Export Error Message */}
                 {exportError && (
-                  <div className="text-red-600 text-sm flex items-center">
+                  <div className="text-red-600 text-sm flex items-center flex-shrink-0">
                     <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
@@ -436,11 +436,11 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
                 )}
                 
                 {/* Export Buttons */}
-                <div className="flex items-center space-x-3">
+                <div className="flex items-center space-x-3 flex-wrap">
                   <button
                     onClick={() => handleExportPDF(selectedPerformance)}
                     disabled={exportingPDF}
-                    className="inline-flex items-center px-4 py-2 border border-red-300 shadow-sm text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-4 py-2 border border-red-300 shadow-sm text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
                   >
                     {exportingPDF ? (
                       <>
@@ -463,7 +463,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
                   <button
                     onClick={() => handleExportCSV(selectedPerformance)}
                     disabled={exportingCSV}
-                    className="inline-flex items-center px-4 py-2 border border-green-300 shadow-sm text-sm font-medium rounded-md text-green-700 bg-white hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-4 py-2 border border-green-300 shadow-sm text-sm font-medium rounded-md text-green-700 bg-white hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
                   >
                     {exportingCSV ? (
                       <>
@@ -485,7 +485,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
                   
                   <button
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                    className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors flex-shrink-0"
                   >
                     Close
                   </button>
