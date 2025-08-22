@@ -6,6 +6,11 @@ import { usePermissions } from '../hooks/usePermissions';
 import { SongConfirmationModal } from './SongConfirmationModal';
 import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
 import { simulateSongDetection } from '../data/mockSongDetection';
+import PerformanceWarningModal from './PerformanceWarningModal';
+import OfflineHandler from './OfflineHandler';
+import LongSetHandler from './LongSetHandler';
+import ManualLocation from './ManualLocation';
+import MatchingFailure from './MatchingFailure';
 import type { DetectedSong, LPRSubmission } from '../types';
 
 // Simple location display component
@@ -56,10 +61,21 @@ export const RecordingControl = () => {
   // Post-confirmation workflow state
   const [showPostConfirmation, setShowPostConfirmation] = useState(false);
   const [confirmedSongs, setConfirmedSongs] = useState<DetectedSong[]>([]);
+  
+  // Performance and edge case handling state
+  const [showPerformanceWarning, setShowPerformanceWarning] = useState(false);
+  const [showManualLocation, setShowManualLocation] = useState(false);
+  const [showMatchingFailure, setShowMatchingFailure] = useState(false);
+  const [failedSongs, setFailedSongs] = useState<any[]>([]);
+  const [recordingDuration, setRecordingDuration] = useState(0);
   const onMicToggle = async () => {
     if (!isRecording) {
       const ok = await requestAllPermissions();
       if (!ok) return;
+      
+      // Show performance warning before starting recording
+      setShowPerformanceWarning(true);
+      return;
     }
     handleToggleRecording();
   };
@@ -98,6 +114,69 @@ export const RecordingControl = () => {
     setShowSongConfirmation(false);
     setDetectedSongs([]);
   };
+
+  // Performance warning handlers
+  const handlePerformanceWarningAccept = () => {
+    setShowPerformanceWarning(false);
+    handleToggleRecording();
+  };
+
+  const handlePerformanceWarningDecline = () => {
+    setShowPerformanceWarning(false);
+  };
+
+  // Manual location handlers
+  const handleManualLocationConfirm = (location: { venue: string; city: string; country: string }) => {
+    setShowManualLocation(false);
+    // Use manual location data
+    console.log('Manual location confirmed:', location);
+  };
+
+  const handleManualLocationCancel = () => {
+    setShowManualLocation(false);
+  };
+
+  // Long set handlers
+  const handleSplitRecording = () => {
+    console.log('Splitting recording due to long set');
+    handleToggleRecording(); // Stop current recording
+    // Start new recording segment
+    setTimeout(() => {
+      handleToggleRecording();
+    }, 1000);
+  };
+
+  // Matching failure handlers
+  const handleRetrySong = (songId: string) => {
+    console.log('Retrying song identification for:', songId);
+    // Implement retry logic
+  };
+
+  const handleLogAsUnknown = (songId: string) => {
+    console.log('Logging song as unknown:', songId);
+    setFailedSongs(prev => prev.filter(song => song.id !== songId));
+  };
+
+  const handleMatchingFailureClose = () => {
+    setShowMatchingFailure(false);
+  };
+
+  // Track recording duration for long set handling
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    
+    if (isRecording) {
+      interval = setInterval(() => {
+        setRecordingDuration(prev => prev + 1);
+      }, 1000);
+    } else {
+      setRecordingDuration(0);
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isRecording]);
 
   const handlePostConfirmationComplete = (submission: LPRSubmission) => {
     console.log('Post-confirmation complete:', submission);
@@ -167,7 +246,12 @@ export const RecordingControl = () => {
   }, [locationData]);
 
   return (
-    <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
+    <OfflineHandler>
+      <LongSetHandler 
+        recordingDuration={recordingDuration}
+        onSplitRecording={handleSplitRecording}
+      >
+        <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
       <div className="text-center">
         {/* Visualizer with floating mic control and a small helper text before recording */}
         <div className="relative w-full max-w-2xl mx-auto mb-10">
@@ -381,6 +465,31 @@ export const RecordingControl = () => {
         onComplete={handlePostConfirmationComplete}
         onCancel={handlePostConfirmationCancel}
       />
-    </div>
+
+      {/* Performance Warning Modal */}
+      <PerformanceWarningModal
+        isOpen={showPerformanceWarning}
+        onAccept={handlePerformanceWarningAccept}
+        onDecline={handlePerformanceWarningDecline}
+      />
+
+      {/* Manual Location Modal */}
+      <ManualLocation
+        isOpen={showManualLocation}
+        onConfirm={handleManualLocationConfirm}
+        onCancel={handleManualLocationCancel}
+      />
+
+      {/* Matching Failure Modal */}
+      <MatchingFailure
+        isOpen={showMatchingFailure}
+        failedSongs={failedSongs}
+        onRetry={handleRetrySong}
+        onLogAsUnknown={handleLogAsUnknown}
+        onClose={handleMatchingFailureClose}
+      />
+        </div>
+      </LongSetHandler>
+    </OfflineHandler>
   );
 }; 
