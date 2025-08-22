@@ -82,13 +82,16 @@ const LandingDemo: React.FC = () => {
           )}
         </div>
         {/* Desktop navigation (hidden on mobile) */}
-        <nav className="hidden md:flex items-center gap-x-8 z-10 mb-2 mt-2">
-          <a href="#home" className="text-black font-medium hover:underline transition">Home</a>
-          <a href="#features" className="text-black font-medium hover:underline transition">Features</a>
-          <a href="#pricing" className="text-black font-medium hover:underline transition">Pricing</a>
+        <nav className="hidden md:flex items-center gap-x-4 z-10 mb-2 mt-2">
+          <button
+            onClick={() => navigate('/create-account')}
+            className="text-black font-medium hover:underline transition px-3 py-2"
+          >
+            Sign Up
+          </button>
           <button
             onClick={() => navigate('/signin')}
-            className="bg-black text-white font-semibold rounded px-4 py-2 text-sm shadow hover:bg-gray-900 transition-all active:scale-95 ml-2"
+            className="bg-black text-white font-semibold rounded px-4 py-2 text-sm shadow hover:bg-gray-900 transition-all active:scale-95"
           >
             Sign In
           </button>
