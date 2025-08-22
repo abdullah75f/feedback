@@ -23,13 +23,17 @@ class S3Service:
             's3',
             aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
             aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            region_name=self.region
+            region_name=self.region,
+            config=boto3.session.Config(
+                region_name=self.region,
+                signature_version='s3v4'
+            )
         )
     
     def upload_file(self, file_path: str, user_id: str, file_name: str) -> Tuple[bool, str, dict]:
         """Upload file to S3"""
         try:
-            # Create a unique key for the file (similar to Cloudinary's public_id)
+            # Create a unique key for the file
             file_key = f"feedback/songs/{user_id}/{file_name.replace('.', '_')}"
             
             # Upload to S3 - all files are converted to standardized 16kHz mono MP3 format
@@ -45,14 +49,22 @@ class S3Service:
             # Generate the public URL
             file_url = f"https://{self.bucket_name}.s3.{self.region}.amazonaws.com/{file_key}"
             
-            # Get file info
-            file_info = self.s3_client.head_object(Bucket=self.bucket_name, Key=file_key)
+            # Get file info (handle permission errors gracefully)
+            try:
+                file_info = self.s3_client.head_object(Bucket=self.bucket_name, Key=file_key)
+                file_size = file_info.get('ContentLength', 0)
+            except ClientError as e:
+                if e.response['Error']['Code'] == 'AccessDenied':
+                    logger.warning(f"Access denied getting file info, using default size: {e}")
+                    file_size = 0
+                else:
+                    raise
             
             return True, file_url, {
                 'public_id': file_key,  # Use S3 key as public_id for compatibility
                 'url': file_url,
                 'format': 'mp3',
-                'bytes': file_info.get('ContentLength', 0)
+                'bytes': file_size
             }
             
         except NoCredentialsError:
