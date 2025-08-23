@@ -52,14 +52,16 @@ export const useBatteryDataMonitor = () => {
 
   // Initialize battery API monitoring
   useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    
     const initBatteryMonitoring = async () => {
       // Use test data if in test mode
       if (testMode) {
         const testBattery = getTestBatteryData();
         if (testBattery) {
           setState(prev => ({ ...prev, battery: testBattery }));
-          return;
         }
+        return;
       }
 
       try {
@@ -86,7 +88,7 @@ export const useBatteryDataMonitor = () => {
           battery.addEventListener('chargingchange', updateBatteryInfo);
           battery.addEventListener('levelchange', updateBatteryInfo);
 
-          return () => {
+          cleanup = () => {
             battery.removeEventListener('chargingchange', updateBatteryInfo);
             battery.removeEventListener('levelchange', updateBatteryInfo);
           };
@@ -97,6 +99,10 @@ export const useBatteryDataMonitor = () => {
     };
 
     initBatteryMonitoring();
+    
+    return () => {
+      if (cleanup) cleanup();
+    };
   }, [testMode, getTestBatteryData]);
 
   // Monitor battery level and show warnings

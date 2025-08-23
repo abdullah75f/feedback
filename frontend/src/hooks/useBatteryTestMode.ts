@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 // This hook is for testing purposes - it simulates battery conditions
 // to easily test the performance modals
@@ -17,7 +17,7 @@ export const useBatteryTestMode = () => {
     }
   }, []);
 
-  const getTestBatteryData = () => {
+  const getTestBatteryData = useCallback(() => {
     if (!testMode) return null;
     
     return {
@@ -26,11 +26,11 @@ export const useBatteryTestMode = () => {
       chargingTime: Infinity,
       dischargingTime: 3600 // 1 hour
     };
-  };
+  }, [testMode, simulatedBattery]);
 
-  const setBatteryLevel = (level: number) => {
+  const setBatteryLevel = useCallback((level: number) => {
     setSimulatedBattery(Math.max(0, Math.min(100, level)));
-  };
+  }, []);
 
   return {
     testMode,
