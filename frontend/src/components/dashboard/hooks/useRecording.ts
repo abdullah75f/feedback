@@ -5,6 +5,7 @@ import { getLocationWithFallback } from '../../../services/ipGeolocationService'
 
 export const useRecording = () => {
   const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState('00:00');
   const [location, setLocation] = useState<any>({});
   const [isProcessing, setIsProcessing] = useState(false);
@@ -39,6 +40,9 @@ export const useRecording = () => {
   const inputSampleRateRef = useRef<number>(44100);
   const timerRef = useRef<number | null>(null);
   const startRef = useRef<number>(0);
+  const pausedTimeRef = useRef<number>(0);
+  const pauseStartRef = useRef<number>(0);
+  const isAudioStreamActiveRef = useRef<boolean>(false);
 
   // Preload LameJS UMD if globals are missing (prevents BitStream/MPEGMode/Lame undefined)
   useEffect(() => {
@@ -110,6 +114,9 @@ export const useRecording = () => {
   };
 
   const handleAudioProcess = async (e: AudioProcessingEvent) => {
+    // Skip processing if paused
+    if (isPaused) return;
+
     const input = e.inputBuffer.getChannelData(0);
     buffersRef.current.push(new Float32Array(input));
     samplesAccumRef.current += input.length;
@@ -162,6 +169,9 @@ export const useRecording = () => {
         return;
       }
       if (data?.action === 'inputQuanta' && data.samples instanceof Int16Array) {
+        // Skip processing if paused
+        if (isPaused) return;
+        
         if (isProcessingRef.current) {
           // Skip accumulating while a chunk is being sent to avoid duplicate triggers
           return;
@@ -265,6 +275,8 @@ export const useRecording = () => {
   const handleToggleRecording = async () => {
     if (isRecording) {
       setIsRecording(false);
+      setIsPaused(false);
+      isAudioStreamActiveRef.current = false;
       if (processorRef.current) processorRef.current.disconnect();
       if (sourceRef.current) sourceRef.current.disconnect();
       if (audioCtxRef.current) await audioCtxRef.current.close();
@@ -324,12 +336,18 @@ export const useRecording = () => {
       setError(null);
 
       startRef.current = performance.now();
+      pausedTimeRef.current = 0;
+      isAudioStreamActiveRef.current = true;
       const tick = () => {
-        const elapsed = Math.floor((performance.now() - startRef.current) / 1000);
-        const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
-        const ss = String(elapsed % 60).padStart(2, '0');
-        setRecordingTime(`${mm}:${ss}`);
-        timerRef.current = requestAnimationFrame(tick);
+        if (!isPaused) {
+          const elapsed = Math.floor((performance.now() - startRef.current - pausedTimeRef.current) / 1000);
+          const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+          const ss = String(elapsed % 60).padStart(2, '0');
+          setRecordingTime(`${mm}:${ss}`);
+        }
+        if (isAudioStreamActiveRef.current) {
+          timerRef.current = requestAnimationFrame(tick);
+        }
       };
       timerRef.current = requestAnimationFrame(tick);
     } catch (err: any) {
@@ -349,10 +367,27 @@ export const useRecording = () => {
     };
   }, []);
 
+  const pauseRecording = () => {
+    if (isRecording && !isPaused) {
+      setIsPaused(true);
+      pauseStartRef.current = performance.now();
+    }
+  };
+
+  const resumeRecording = () => {
+    if (isRecording && isPaused) {
+      setIsPaused(false);
+      pausedTimeRef.current += performance.now() - pauseStartRef.current;
+    }
+  };
+
   return {
     isRecording,
+    isPaused,
     recordingTime,
     handleToggleRecording,
+    pauseRecording,
+    resumeRecording,
     location,
     latestSongDetection,
     setLatestSongDetection,
