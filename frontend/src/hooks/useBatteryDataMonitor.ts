@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
-import { useBatteryTestMode } from './useBatteryTestMode';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 interface BatteryInfo {
   level: number; // 0-1 (percentage as decimal)
@@ -27,8 +26,6 @@ interface BatteryDataState {
 }
 
 export const useBatteryDataMonitor = () => {
-  const { testMode, getTestBatteryData } = useBatteryTestMode();
-  
   const [state, setState] = useState<BatteryDataState>({
     battery: null,
     dataUsage: {
@@ -50,17 +47,27 @@ export const useBatteryDataMonitor = () => {
   const batteryCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const warningShownRef = useRef({ battery: false, data: false });
 
-  // Initialize battery API monitoring
+  // Initialize battery API monitoring once on mount
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     
     const initBatteryMonitoring = async () => {
-      // Use test data if in test mode
-      if (testMode) {
-        const testBattery = getTestBatteryData();
-        if (testBattery) {
-          setState(prev => ({ ...prev, battery: testBattery }));
-        }
+      // Check for test mode from URL params directly to avoid dependency issues
+      const urlParams = new URLSearchParams(window.location.search);
+      const isTestMode = urlParams.get('testBattery') === 'true';
+      
+      if (isTestMode) {
+        // Simulate low battery for testing
+        setState(prev => ({ 
+          ...prev, 
+          battery: {
+            level: 0.10, // 10%
+            charging: false,
+            chargingTime: Infinity,
+            dischargingTime: 3600
+          }
+        }));
+        console.log('🔋 Battery test mode enabled - simulating 10% battery');
         return;
       }
 
@@ -103,7 +110,7 @@ export const useBatteryDataMonitor = () => {
     return () => {
       if (cleanup) cleanup();
     };
-  }, [testMode, getTestBatteryData]);
+  }, []); // Empty dependency array - only run once on mount
 
   // Monitor battery level and show warnings
   useEffect(() => {
@@ -155,7 +162,7 @@ export const useBatteryDataMonitor = () => {
     }
   }, [dataTransferredRef.current, state.isMonitoring, state.dataUsage.warningThreshold]);
 
-  const startMonitoring = () => {
+  const startMonitoring = useCallback(() => {
     sessionStartRef.current = Date.now();
     dataTransferredRef.current = 0;
     warningShownRef.current = { battery: false, data: false };
@@ -175,9 +182,9 @@ export const useBatteryDataMonitor = () => {
     batteryCheckIntervalRef.current = setInterval(() => {
       // Battery state is updated via event listeners
     }, 30000); // Check every 30 seconds
-  };
+  }, []);
 
-  const stopMonitoring = () => {
+  const stopMonitoring = useCallback(() => {
     setState(prev => ({
       ...prev,
       isMonitoring: false
@@ -187,7 +194,7 @@ export const useBatteryDataMonitor = () => {
       clearInterval(batteryCheckIntervalRef.current);
       batteryCheckIntervalRef.current = null;
     }
-  };
+  }, []);
 
   const trackDataTransfer = (bytes: number) => {
     if (state.isMonitoring) {
@@ -195,7 +202,7 @@ export const useBatteryDataMonitor = () => {
     }
   };
 
-  const dismissWarning = (type: 'battery' | 'data') => {
+  const dismissWarning = useCallback((type: 'battery' | 'data') => {
     setState(prev => ({
       ...prev,
       warnings: {
@@ -204,18 +211,18 @@ export const useBatteryDataMonitor = () => {
         showDataWarning: type === 'data' ? false : prev.warnings.showDataWarning
       }
     }));
-  };
+  }, []);
 
-  const getDataUsageEstimate = (durationMinutes: number) => {
+  const getDataUsageEstimate = useCallback((durationMinutes: number) => {
     const { bytesPerMinute } = state.dataUsage;
     if (bytesPerMinute === 0) {
       // Estimate based on payload size: ~4KB every 4 seconds = ~60KB per minute
       return (durationMinutes * 60 * 1024) / (1024 * 1024); // Convert to MB
     }
     return (durationMinutes * bytesPerMinute) / (1024 * 1024); // Convert to MB
-  };
+  }, [state.dataUsage]);
 
-  const getBatteryTimeEstimate = () => {
+  const getBatteryTimeEstimate = useCallback(() => {
     if (!state.battery || state.battery.charging) return null;
     
     // Rough estimate: high CPU/network usage drains ~15-20% per hour
@@ -223,11 +230,14 @@ export const useBatteryDataMonitor = () => {
     const estimatedHoursRemaining = (currentLevel / 0.175); // Assuming 17.5% drain per hour
     
     return estimatedHoursRemaining;
-  };
+  }, [state.battery]);
 
   return {
     battery: state.battery,
-    dataUsage: state.dataUsage,
+    dataUsage: {
+      ...state.dataUsage,
+      estimatedSessionUsage: dataTransferredRef.current / (1024 * 1024) // Convert to MB
+    },
     warnings: state.warnings,
     isMonitoring: state.isMonitoring,
     startMonitoring,

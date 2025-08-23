@@ -3,7 +3,7 @@ import { downsampleTo16k, encodeMp3FromInt16, uint8ToBase64 } from '../../../uti
 import { sendExternalAudioChunk } from '../../../api/api';
 import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 
-export const useRecording = () => {
+export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState('00:00');
@@ -43,6 +43,7 @@ export const useRecording = () => {
   const pausedTimeRef = useRef<number>(0);
   const pauseStartRef = useRef<number>(0);
   const isAudioStreamActiveRef = useRef<boolean>(false);
+  const isPausedRef = useRef<boolean>(false);
 
   // Preload LameJS UMD if globals are missing (prevents BitStream/MPEGMode/Lame undefined)
   useEffect(() => {
@@ -115,7 +116,7 @@ export const useRecording = () => {
 
   const handleAudioProcess = async (e: AudioProcessingEvent) => {
     // Skip processing if paused
-    if (isPaused) return;
+    if (isPausedRef.current) return;
 
     const input = e.inputBuffer.getChannelData(0);
     buffersRef.current.push(new Float32Array(input));
@@ -149,7 +150,18 @@ export const useRecording = () => {
           mp3: mp3Base64,
         };
 
+        // Calculate payload size for data tracking
+        const payloadString = JSON.stringify(payload);
+        const payloadBytes = new TextEncoder().encode(payloadString).length;
+        
         const resp = await sendExternalAudioChunk(payload);
+        
+        // Track data usage (request + response)
+        if (trackDataTransfer) {
+          const responseBytes = JSON.stringify(resp.data || {}).length;
+          trackDataTransfer(payloadBytes + responseBytes);
+        }
+        
         if (resp.ok) setLatestSongDetection(resp.data || null);
       } catch (err: any) {
         setError(err?.message || 'Encoding/sending error');
@@ -170,7 +182,7 @@ export const useRecording = () => {
       }
       if (data?.action === 'inputQuanta' && data.samples instanceof Int16Array) {
         // Skip processing if paused
-        if (isPaused) return;
+        if (isPausedRef.current) return;
         
         if (isProcessingRef.current) {
           // Skip accumulating while a chunk is being sent to avoid duplicate triggers
@@ -248,8 +260,20 @@ export const useRecording = () => {
           try {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 8000);
+            
+            // Calculate payload size for data tracking
+            const payloadString = JSON.stringify(payload);
+            const payloadBytes = new TextEncoder().encode(payloadString).length;
+            
             const resp = await sendExternalAudioChunk(payload, controller.signal);
             clearTimeout(timeout);
+            
+            // Track data usage (request + response)
+            if (trackDataTransfer) {
+              const responseBytes = JSON.stringify(resp.data || {}).length;
+              trackDataTransfer(payloadBytes + responseBytes);
+            }
+            
             if (resp.ok) setLatestSongDetection(resp.data || null);
           } catch (e) {
             // Surface a lightweight status in UI preview instead of blocking
@@ -277,6 +301,7 @@ export const useRecording = () => {
       setIsRecording(false);
       setIsPaused(false);
       isAudioStreamActiveRef.current = false;
+      isPausedRef.current = false;
       if (processorRef.current) processorRef.current.disconnect();
       if (sourceRef.current) sourceRef.current.disconnect();
       if (audioCtxRef.current) await audioCtxRef.current.close();
@@ -338,8 +363,9 @@ export const useRecording = () => {
       startRef.current = performance.now();
       pausedTimeRef.current = 0;
       isAudioStreamActiveRef.current = true;
+      isPausedRef.current = false;
       const tick = () => {
-        if (!isPaused) {
+        if (!isPausedRef.current) {
           const elapsed = Math.floor((performance.now() - startRef.current - pausedTimeRef.current) / 1000);
           const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
           const ss = String(elapsed % 60).padStart(2, '0');
@@ -370,6 +396,7 @@ export const useRecording = () => {
   const pauseRecording = () => {
     if (isRecording && !isPaused) {
       setIsPaused(true);
+      isPausedRef.current = true;
       pauseStartRef.current = performance.now();
     }
   };
@@ -377,6 +404,7 @@ export const useRecording = () => {
   const resumeRecording = () => {
     if (isRecording && isPaused) {
       setIsPaused(false);
+      isPausedRef.current = false;
       pausedTimeRef.current += performance.now() - pauseStartRef.current;
     }
   };

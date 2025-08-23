@@ -15,8 +15,8 @@ const PerformanceWarningModal: React.FC<PerformanceWarningModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black bg-opacity-50 backdrop-blur-sm" />
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
+      <div className="absolute inset-0 bg-white/10 backdrop-blur-md" />
+      <div className="relative bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl max-w-md w-full mx-4 border border-white/20">
         <div className="bg-gradient-to-r from-red-500 to-orange-500 p-6 text-white">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 bg-white bg-opacity-20 rounded-full flex items-center justify-center">

@@ -16,7 +16,7 @@ const AudioBarsIcon = ({ isRecording }: { isRecording?: boolean }) => (
 );
 
 // Live audio visualizer component (replaced with client-provided video)
-export const LiveAudioVisualizer = ({ isRecording }: { isRecording: boolean }) => {
+export const LiveAudioVisualizer = ({ isRecording, isPaused = false }: { isRecording: boolean; isPaused?: boolean }) => {
   // Aesthetic: light card, rounded, subtle ring/shadow; prefer white wave when recording
   return (
     <div className="w-full max-w-2xl mx-auto">
@@ -24,12 +24,14 @@ export const LiveAudioVisualizer = ({ isRecording }: { isRecording: boolean }) =
         {isRecording ? (
           <>
             <video
-              autoPlay
+              autoPlay={!isPaused}
               muted
               loop
               playsInline
-              className="absolute inset-0 w-full h-full object-cover brightness-110 saturate-110"
-              aria-label="Listening for music"
+              className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 ${
+                isPaused ? 'brightness-75 saturate-50' : 'brightness-110 saturate-110'
+              }`}
+              aria-label={isPaused ? "Recording paused" : "Listening for music"}
             >
               {/* Prefer white variant; fall back to black */}
               <source src={waveWhite} type="video/mp4" />
@@ -37,10 +39,18 @@ export const LiveAudioVisualizer = ({ isRecording }: { isRecording: boolean }) =
             </video>
             {/* Soft top gradient for depth */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/20 to-transparent" />
-            {/* Listening pill */}
-            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-white/80 backdrop-blur px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              Listening...
+            {/* Status pill */}
+            <div className={`absolute top-3 left-3 flex items-center gap-2 rounded-full backdrop-blur px-3 py-1 text-xs font-medium ring-1 transition-all duration-300 ${
+              isPaused 
+                ? 'bg-amber-100/80 text-amber-700 ring-amber-200' 
+                : 'bg-white/80 text-gray-700 ring-gray-200'
+            }`}>
+              <span className={`inline-block h-2 w-2 rounded-full transition-all duration-300 ${
+                isPaused 
+                  ? 'bg-amber-500' 
+                  : 'bg-emerald-500 animate-pulse'
+              }`} />
+              {isPaused ? 'Paused' : 'Listening...'}
             </div>
           </>
         ) : (
