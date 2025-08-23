@@ -1,11 +1,21 @@
-import { useState, useEffect, memo } from 'react';
+import { useState, useEffect } from 'react';
 import { GradientMic } from './GradientMic';
 import { LiveAudioVisualizer } from './AudioVisualizer';
 import { useRecording } from '../hooks/useRecording';
 import { usePermissions } from '../hooks/usePermissions';
+import { useBatteryDataMonitor } from '../../../hooks/useBatteryDataMonitor';
 import { SongConfirmationModal } from './SongConfirmationModal';
 import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
+import { BatteryDataWarnings } from './BatteryDataWarnings';
+import { SecurityWarning } from './SecurityWarning';
+import { OfflineStatus } from './OfflineStatus';
+import { ManualLocationEntry } from './ManualLocationEntry';
 import { simulateSongDetection } from '../data/mockSongDetection';
+import PerformanceWarningModal from './PerformanceWarningModal';
+import OfflineHandler from './OfflineHandler';
+import LongSetHandler from './LongSetHandler';
+import ManualLocation from './ManualLocation';
+import MatchingFailure from './MatchingFailure';
 import type { DetectedSong, LPRSubmission } from '../types';
 
 // Simple location display component
@@ -32,21 +42,39 @@ const SongDetectionDisplay = ({ songDetection }: { songDetection: any }) => {
 };
 
 export const RecordingControl = () => {
+  const { isRequesting, error, requestAllPermissions } = usePermissions();
+  const { 
+    startMonitoring, 
+    stopMonitoring,
+    trackDataTransfer
+  } = useBatteryDataMonitor();
+  
   const { 
     isRecording, 
+    isPaused,
     recordingTime, 
-    handleToggleRecording, 
+    handleToggleRecording,
+    pauseRecording,
+    resumeRecording,
     location: locationData,
     latestSongDetection,
     isProcessing,
     isWaitingForLocation: isWaitingForLocationFromRecording,
     error: recordingError,
     setLatestSongDetection
-  } = useRecording();
-  const { permissions, isRequesting, error, requestAllPermissions, allPermissionsGranted } = usePermissions();
+  } = useRecording(trackDataTransfer);
   
   // Combine location waiting states from both hooks
   const isWaitingForLocation = isWaitingForLocationFromRecording || isRequesting;
+  
+  // Start/stop battery and data monitoring with recording
+  useEffect(() => {
+    if (isRecording && !isPaused) {
+      startMonitoring();
+    } else if (!isRecording) {
+      stopMonitoring();
+    }
+  }, [isRecording, isPaused, startMonitoring, stopMonitoring]);
   
   // Song confirmation state
   const [showSongConfirmation, setShowSongConfirmation] = useState(false);
@@ -56,10 +84,24 @@ export const RecordingControl = () => {
   // Post-confirmation workflow state
   const [showPostConfirmation, setShowPostConfirmation] = useState(false);
   const [confirmedSongs, setConfirmedSongs] = useState<DetectedSong[]>([]);
+  
+  // Manual location entry state
+  const [showManualLocation, setShowManualLocation] = useState(false);
+  const [manualLocationData, setManualLocationData] = useState<any>(null);
+  
+  // Performance and edge case handling state
+  const [showPerformanceWarning, setShowPerformanceWarning] = useState(false);
+  const [showMatchingFailure, setShowMatchingFailure] = useState(false);
+  const [failedSongs, setFailedSongs] = useState<any[]>([]);
+  const [recordingDuration, setRecordingDuration] = useState(0);
   const onMicToggle = async () => {
     if (!isRecording) {
       const ok = await requestAllPermissions();
       if (!ok) return;
+      
+      // Show performance warning before starting recording
+      setShowPerformanceWarning(true);
+      return;
     }
     handleToggleRecording();
   };
@@ -98,6 +140,69 @@ export const RecordingControl = () => {
     setShowSongConfirmation(false);
     setDetectedSongs([]);
   };
+
+  // Performance warning handlers
+  const handlePerformanceWarningAccept = () => {
+    setShowPerformanceWarning(false);
+    handleToggleRecording();
+  };
+
+  const handlePerformanceWarningDecline = () => {
+    setShowPerformanceWarning(false);
+  };
+
+  // Manual location handlers
+  const handleManualLocationConfirm = (location: { venue: string; city: string; country: string }) => {
+    setShowManualLocation(false);
+    // Use manual location data
+    console.log('Manual location confirmed:', location);
+  };
+
+  const handleManualLocationCancel = () => {
+    setShowManualLocation(false);
+  };
+
+  // Long set handlers
+  const handleSplitRecording = () => {
+    console.log('Splitting recording due to long set');
+    handleToggleRecording(); // Stop current recording
+    // Start new recording segment
+    setTimeout(() => {
+      handleToggleRecording();
+    }, 1000);
+  };
+
+  // Matching failure handlers
+  const handleRetrySong = (songId: string) => {
+    console.log('Retrying song identification for:', songId);
+    // Implement retry logic
+  };
+
+  const handleLogAsUnknown = (songId: string) => {
+    console.log('Logging song as unknown:', songId);
+    setFailedSongs(prev => prev.filter(song => song.id !== songId));
+  };
+
+  const handleMatchingFailureClose = () => {
+    setShowMatchingFailure(false);
+  };
+
+  // Track recording duration for long set handling
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    
+    if (isRecording) {
+      interval = setInterval(() => {
+        setRecordingDuration(prev => prev + 1);
+      }, 1000);
+    } else {
+      setRecordingDuration(0);
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isRecording]);
 
   const handlePostConfirmationComplete = (submission: LPRSubmission) => {
     console.log('Post-confirmation complete:', submission);
@@ -167,11 +272,16 @@ export const RecordingControl = () => {
   }, [locationData]);
 
   return (
-    <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
+    <OfflineHandler>
+      <LongSetHandler 
+        recordingDuration={recordingDuration}
+        onSplitRecording={handleSplitRecording}
+      >
+        <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 md:p-4">
       <div className="text-center">
         {/* Visualizer with floating mic control and a small helper text before recording */}
         <div className="relative w-full max-w-2xl mx-auto mb-10">
-          <LiveAudioVisualizer isRecording={isRecording} />
+          <LiveAudioVisualizer isRecording={isRecording} isPaused={isPaused} />
           {!isRecording && (
             <div className="absolute -bottom-4 left-4 hidden md:flex items-center gap-2 rounded-full bg-white/85 backdrop-blur px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200 shadow-sm">
               <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -201,7 +311,44 @@ export const RecordingControl = () => {
         {/* Timer */}
         <div className="text-4xl md:text-3xl font-bold text-gray-900 mb-4 md:mb-2">
           {recordingTime}
+          {isPaused && (
+            <span className="text-lg text-amber-600 ml-2">⏸️ PAUSED</span>
+          )}
         </div>
+
+        {/* Pause/Resume Controls */}
+        {isRecording && (
+          <div className="flex items-center justify-center gap-3 mb-4">
+            <button
+              onClick={isPaused ? resumeRecording : pauseRecording}
+              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                isPaused 
+                  ? 'bg-green-600 hover:bg-green-700 text-white' 
+                  : 'bg-amber-600 hover:bg-amber-700 text-white'
+              }`}
+            >
+              {isPaused ? '▶️ Resume' : '⏸️ Pause'}
+            </button>
+            <button
+              onClick={handleToggleRecording}
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors"
+            >
+              ⏹️ Stop
+            </button>
+          </div>
+        )}
+
+        {/* Battery and Data Warnings */}
+        <BatteryDataWarnings 
+          isRecording={isRecording} 
+          onPauseRequested={pauseRecording}
+        />
+
+        {/* Security Warning */}
+        <SecurityWarning />
+
+        {/* Offline Status */}
+        <OfflineStatus />
 
         {/* Location */}
         <div className="flex items-center justify-center mb-4 md:mb-2">
@@ -213,6 +360,14 @@ export const RecordingControl = () => {
             <span className="text-sm font-medium text-blue-700">
               {isWaitingForLocation ? 'Getting location...' : <LocationDisplay location={location} />}
             </span>
+            {location === 'Location unavailable' && (
+              <button
+                onClick={() => setShowManualLocation(true)}
+                className="ml-2 text-xs text-blue-600 hover:text-blue-800 underline"
+              >
+                Set Manually
+              </button>
+            )}
           </div>
         </div>
 
@@ -280,15 +435,27 @@ export const RecordingControl = () => {
               </div>
             </div>
 
-            {/* Processing Status */}
-            {isProcessing && (
+            {/* Processing/Pause Status */}
+            {(isProcessing && !isPaused) && (
               <div className="flex items-center justify-center mb-4">
                 <div className="flex items-center space-x-2 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2">
                   <svg className="animate-spin h-4 w-4 text-yellow-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 714 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
                   <span className="text-sm font-medium text-yellow-700">Processing audio chunk...</span>
+                </div>
+              </div>
+            )}
+            
+            {/* Paused Status */}
+            {isPaused && (
+              <div className="flex items-center justify-center mb-4">
+                <div className="flex items-center space-x-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <svg className="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-sm font-medium text-amber-700">Recording paused - audio processing stopped</span>
                 </div>
               </div>
             )}
@@ -318,7 +485,7 @@ export const RecordingControl = () => {
                             return `${data.locality}, ${data.countryName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
                           }
                           return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-                        } catch (error) {
+                        } catch {
                           return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
                         }
                       };
@@ -329,7 +496,7 @@ export const RecordingControl = () => {
                           const locationName = await getLocationName(latitude, longitude);
                           setLocation(locationName);
                         },
-                        (err) => {
+                        () => {
                           setLocation('Location unavailable');
                         },
                         { timeout: 10000, enableHighAccuracy: false, maximumAge: 0 }
@@ -381,6 +548,43 @@ export const RecordingControl = () => {
         onComplete={handlePostConfirmationComplete}
         onCancel={handlePostConfirmationCancel}
       />
-    </div>
+
+      {/* Performance Warning Modal */}
+      <PerformanceWarningModal
+        isOpen={showPerformanceWarning}
+        onAccept={handlePerformanceWarningAccept}
+        onDecline={handlePerformanceWarningDecline}
+      />
+
+      {/* Manual Location Modal */}
+      <ManualLocation
+        isOpen={showManualLocation}
+        onConfirm={handleManualLocationConfirm}
+        onCancel={handleManualLocationCancel}
+      />
+
+      {/* Matching Failure Modal */}
+      <MatchingFailure
+        isOpen={showMatchingFailure}
+        failedSongs={failedSongs}
+        onRetry={handleRetrySong}
+        onLogAsUnknown={handleLogAsUnknown}
+        onClose={handleMatchingFailureClose}
+      />
+      
+      {/* Manual Location Entry Modal */}
+      <ManualLocationEntry
+        isVisible={showManualLocation}
+        currentLocation={manualLocationData}
+        onLocationSet={(location) => {
+          setManualLocationData(location);
+          setShowManualLocation(false);
+          // You could also update the recording hook's location here
+        }}
+        onCancel={() => setShowManualLocation(false)}
+      />
+        </div>
+      </LongSetHandler>
+    </OfflineHandler>
   );
 }; 

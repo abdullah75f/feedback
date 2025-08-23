@@ -65,6 +65,129 @@ async def send_password_reset_email(email: str, username: str, reset_code: str, 
         logger.error(f"Failed to send password reset email to {email}: {str(e)}")
         return False
 
+async def send_data_export_email(email: str, username: str, export_data: dict) -> bool:
+    """
+    Send GDPR data export to user via email
+    Args:
+        email: User's email address  
+        username: User's username
+        export_data: User's exported data
+    Returns:
+        True if email sent successfully, False otherwise
+    """
+    try:
+        # Convert export data to readable format
+        performances_text = ""
+        if export_data.get('user_data', {}).get('performances'):
+            performances_text = "<h3>Your Performance Records:</h3><ul>"
+            for perf in export_data['user_data']['performances']:
+                performances_text += f"<li>Venue: {perf['venue_name']} - Date: {perf['created_at']}</li>"
+            performances_text += "</ul>"
+        
+        message = MessageSchema(
+            subject="Your Data Export - Feedback App",
+            recipients=[email],
+            subtype=MessageType.html,
+            body=f"""
+            <html>
+                <body>
+                    <h2>Your Personal Data Export</h2>
+                    <p>Hello {username},</p>
+                    <p>As requested, here is your complete data export in compliance with GDPR/CCPA regulations.</p>
+                    
+                    <h3>Your Account Information:</h3>
+                    <ul>
+                        <li>Email: {export_data['user_data']['user_info']['email']}</li>
+                        <li>Account Created: {export_data['user_data']['user_info']['created_at']}</li>
+                        <li>User ID: {export_data['user_data']['user_info']['id']}</li>
+                    </ul>
+                    
+                    {performances_text}
+                    
+                    <h3>Data Categories Included:</h3>
+                    <ul>
+                        {''.join(f'<li>{cat.replace("_", " ").title()}</li>' for cat in export_data['data_categories'])}
+                    </ul>
+                    
+                    <h3>Your Rights:</h3>
+                    <ul>
+                        <li>Right to access your personal data</li>
+                        <li>Right to rectification</li>
+                        <li>Right to erasure</li>
+                        <li>Right to portability</li>
+                    </ul>
+                    
+                    <p><strong>Data Retention Policy:</strong> {export_data['retention_policy']}</p>
+                    
+                    <p>If you have any questions about your data or would like to request deletion, please contact our privacy team.</p>
+                    
+                    <p>Export Date: {export_data['export_date']}</p>
+                    
+                    <hr>
+                    <p><small>This email was sent in response to your data export request. If you did not request this, please contact support immediately.</small></p>
+                </body>
+            </html>
+            """
+        )
+        
+        await fastmail.send_message(message)
+        logger.info(f"Data export email sent successfully to {email}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Failed to send data export email to {email}: {str(e)}")
+        return False
+
+async def send_data_deletion_confirmation_email(email: str, username: str) -> bool:
+    """
+    Send GDPR data deletion confirmation to user via email
+    Args:
+        email: User's email address (before hashing)
+        username: User's username  
+    Returns:
+        True if email sent successfully, False otherwise
+    """
+    try:
+        message = MessageSchema(
+            subject="Data Deletion Confirmation - Feedback App",
+            recipients=[email],
+            subtype=MessageType.html,
+            body=f"""
+            <html>
+                <body>
+                    <h2>Data Deletion Confirmation</h2>
+                    <p>Hello {username},</p>
+                    <p>This email confirms that your data deletion request has been processed successfully.</p>
+                    
+                    <h3>What was deleted:</h3>
+                    <ul>
+                        <li>All performance records</li>
+                        <li>Personal information (anonymized)</li>
+                        <li>Location data</li>
+                        <li>Audio metadata</li>
+                    </ul>
+                    
+                    <p><strong>Your account has been deactivated and your email has been anonymized in our systems.</strong></p>
+                    
+                    <p>As required by GDPR/CCPA, this deletion is permanent and cannot be undone.</p>
+                    
+                    <p>If you believe this deletion was made in error, please contact our support team immediately.</p>
+                    
+                    <hr>
+                    <p><small>This is a final confirmation email. You will not receive any further communications from us.</small></p>
+                </body>
+            </html>
+            """
+        )
+        
+        await fastmail.send_message(message)
+        logger.info(f"Data deletion confirmation email sent successfully to {email}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Failed to send data deletion confirmation email to {email}: {str(e)}")
+        return False
+
 async def send_welcome_email(email: str, username: str) -> bool:
     """
     Send welcome email to newly registered user
