@@ -247,9 +247,9 @@ export const ManualLocationEntry: React.FC<ManualLocationEntryProps> = ({
                     </div>
                   </button>
                 ))}
-              </div>
+            </div>
             )}
-          </div>
+        </div>
 
           {/* Manual Coordinates */}
           <div className="space-y-3">
@@ -323,19 +323,19 @@ export const ManualLocationEntry: React.FC<ManualLocationEntryProps> = ({
 
           {/* Buttons */}
           <div className="flex gap-3 mt-6">
-            <button
-              onClick={onCancel}
+          <button
+            onClick={onCancel}
               className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSubmit}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSubmit}
               disabled={!coordinates.latitude || !coordinates.longitude}
               className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-            >
+          >
               Set Location
-            </button>
+          </button>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useBatteryTestMode } from './useBatteryTestMode';
 
 interface BatteryInfo {
   level: number; // 0-1 (percentage as decimal)
@@ -26,6 +27,8 @@ interface BatteryDataState {
 }
 
 export const useBatteryDataMonitor = () => {
+  const { testMode, getTestBatteryData } = useBatteryTestMode();
+  
   const [state, setState] = useState<BatteryDataState>({
     battery: null,
     dataUsage: {
@@ -50,6 +53,15 @@ export const useBatteryDataMonitor = () => {
   // Initialize battery API monitoring
   useEffect(() => {
     const initBatteryMonitoring = async () => {
+      // Use test data if in test mode
+      if (testMode) {
+        const testBattery = getTestBatteryData();
+        if (testBattery) {
+          setState(prev => ({ ...prev, battery: testBattery }));
+          return;
+        }
+      }
+
       try {
         // @ts-ignore - Battery API is experimental
         const battery = await navigator.getBattery?.();
@@ -85,7 +97,7 @@ export const useBatteryDataMonitor = () => {
     };
 
     initBatteryMonitoring();
-  }, []);
+  }, [testMode, getTestBatteryData]);
 
   // Monitor battery level and show warnings
   useEffect(() => {
