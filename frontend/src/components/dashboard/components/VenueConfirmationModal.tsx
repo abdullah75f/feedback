@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { VenueData } from '../types';
-import { lookupVenueFromCoordinates, validateVenueEntry, formatVenueDisplay } from '../../../services/venueService';
+import { lookupAllVenuesFromCoordinates, validateVenueEntry, formatVenueDisplay, formatVenueTypes } from '../../../services/venueService';
 
 interface VenueConfirmationModalProps {
   isVisible: boolean;
@@ -17,21 +17,22 @@ export const VenueConfirmationModal = ({
   onCancel,
   onBack
 }: VenueConfirmationModalProps) => {
-  const [venue, setVenue] = useState<VenueData | null>(null);
+  const [venues, setVenues] = useState<VenueData[]>([]);
+  const [selectedVenue, setSelectedVenue] = useState<VenueData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState({ name: '', address: '' });
   const [error, setError] = useState<string | null>(null);
   const [hasLookedUp, setHasLookedUp] = useState(false);
 
-  // Lookup venue when modal opens
+  // Lookup venues when modal opens
   useEffect(() => {
-    if (isVisible && coordinates && !venue && !hasLookedUp) {
-      lookupVenue();
+    if (isVisible && coordinates && !hasLookedUp) {
+      lookupVenues();
     }
   }, [isVisible, coordinates?.lat, coordinates?.lng]);
 
-  const lookupVenue = async () => {
+  const lookupVenues = async () => {
     if (!coordinates || hasLookedUp) return;
     
     setIsLoading(true);
@@ -39,11 +40,13 @@ export const VenueConfirmationModal = ({
     setHasLookedUp(true);
     
     try {
-      const venueData = await lookupVenueFromCoordinates(coordinates.lat, coordinates.lng);
+      const venueList = await lookupAllVenuesFromCoordinates(coordinates.lat, coordinates.lng);
       
-      if (venueData) {
-        setVenue(venueData);
-        setEditForm({ name: venueData.name, address: venueData.address });
+      if (venueList.length > 0) {
+        setVenues(venueList);
+        // Auto-select the first venue (usually the most relevant)
+        setSelectedVenue(venueList[0]);
+        setEditForm({ name: venueList[0].name, address: venueList[0].address });
       } else {
         setError('Could not find venue information for this location. Please enter manually.');
         setIsEditing(true);
@@ -57,9 +60,14 @@ export const VenueConfirmationModal = ({
     }
   };
 
+  const handleVenueSelect = (venue: VenueData) => {
+    setSelectedVenue(venue);
+    setEditForm({ name: venue.name, address: venue.address });
+  };
+
   const handleEdit = () => {
     setIsEditing(true);
-    setEditForm({ name: venue?.name || '', address: venue?.address || '' });
+    setEditForm({ name: selectedVenue?.name || '', address: selectedVenue?.address || '' });
   };
 
   const handleSaveEdit = () => {
@@ -75,14 +83,14 @@ export const VenueConfirmationModal = ({
       isManualEntry: true
     };
 
-    setVenue(updatedVenue);
+    setSelectedVenue(updatedVenue);
     setIsEditing(false);
     setError(null);
   };
 
   const handleConfirm = () => {
-    if (venue) {
-      onConfirm(venue);
+    if (selectedVenue) {
+      onConfirm(selectedVenue);
     }
   };
 
@@ -90,12 +98,12 @@ export const VenueConfirmationModal = ({
 
   return (
     <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[90vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-gray-200 flex-shrink-0">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-gray-900">
-              Confirm Venue
+              Select Venue
             </h2>
             <button
               onClick={onCancel}
@@ -107,7 +115,7 @@ export const VenueConfirmationModal = ({
             </button>
           </div>
           <p className="text-sm text-gray-600 mt-2">
-            Confirm or edit the venue information for your performance
+            Choose the venue for your performance or enter manually
           </p>
         </div>
 
@@ -148,25 +156,65 @@ export const VenueConfirmationModal = ({
                 <div className="text-red-600 text-sm">{error}</div>
               )}
             </div>
-          ) : venue ? (
+          ) : venues.length > 0 ? (
             <div className="space-y-4">
-              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                <div className="font-medium text-green-800 mb-2">
-                  {formatVenueDisplay(venue)}
-                </div>
-                <div className="text-sm text-green-600">
-                  {venue.address}
-                </div>
-                <div className="text-xs text-green-500 mt-2">
-                  Coordinates: {venue.coordinates.lat.toFixed(4)}, {venue.coordinates.lng.toFixed(4)}
-                </div>
+              <div className="text-sm text-gray-600 mb-4">
+                Found {venues.length} venue{venues.length !== 1 ? 's' : ''} near your location:
               </div>
-              <button
-                onClick={handleEdit}
-                className="w-full px-4 py-2 text-blue-600 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
-              >
-                Edit Venue Information
-              </button>
+              
+              {/* Venue List */}
+              <div className="space-y-3 max-h-96 overflow-y-auto">
+                {venues.map((venue, index) => (
+                  <div
+                    key={venue.placeId || index}
+                    onClick={() => handleVenueSelect(venue)}
+                    className={`p-4 border rounded-lg cursor-pointer transition-all ${
+                      selectedVenue?.placeId === venue.placeId
+                        ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200'
+                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="font-medium text-gray-900 mb-1">
+                          {venue.name}
+                        </div>
+                        <div className="text-sm text-gray-600 mb-2">
+                          {venue.address}
+                        </div>
+                        {venue.types && venue.types.length > 0 && (
+                          <div className="text-xs text-gray-500 mb-2">
+                            {formatVenueTypes(venue.types)}
+                          </div>
+                        )}
+                        {venue.rating && (
+                          <div className="flex items-center text-xs text-gray-500">
+                            <span className="text-yellow-500 mr-1">★</span>
+                            <span>{venue.rating}</span>
+                          </div>
+                        )}
+                      </div>
+                      {selectedVenue?.placeId === venue.placeId && (
+                        <div className="ml-3">
+                          <svg className="w-5 h-5 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Manual Entry Option */}
+              <div className="pt-4 border-t border-gray-200">
+                <button
+                  onClick={handleEdit}
+                  className="w-full px-4 py-2 text-blue-600 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
+                >
+                  Enter Venue Manually
+                </button>
+              </div>
             </div>
           ) : (
             <div className="text-center py-8">
@@ -194,7 +242,7 @@ export const VenueConfirmationModal = ({
             ) : (
               <button
                 onClick={handleConfirm}
-                disabled={!venue}
+                disabled={!selectedVenue}
                 className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Confirm Venue

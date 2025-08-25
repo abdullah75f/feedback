@@ -393,10 +393,10 @@ export const GDPRCompliance: React.FC = () => {
       />
 
       {/* Privacy Controls (visible in settings or footer) */}
-      <div className="fixed bottom-4 right-4 z-40">
+      <div className="fixed bottom-4 right-4 z-50">
         <button
           onClick={() => setShowDataRequest(true)}
-          className="bg-gray-600 text-white text-xs px-3 py-2 rounded-lg hover:bg-gray-700 shadow-lg"
+          className="bg-red-600 text-white text-sm px-4 py-3 rounded-lg hover:bg-red-700 shadow-xl border-2 border-white"
           title="GDPR Data Rights"
         >
           🔒 Data Rights

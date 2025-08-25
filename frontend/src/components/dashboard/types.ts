@@ -38,6 +38,9 @@ export interface VenueData {
   address: string;
   coordinates: { lat: number; lng: number };
   isManualEntry?: boolean;
+  rating?: number | null;
+  types?: string[];
+  placeId?: string;
 }
 
 export interface FinancialData {
