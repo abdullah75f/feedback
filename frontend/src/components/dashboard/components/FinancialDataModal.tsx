@@ -55,7 +55,7 @@ export const FinancialDataModal = ({
 
   return (
     <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[90vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[85vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-gray-200 flex-shrink-0">
           <div className="flex items-center justify-between">
@@ -78,7 +78,7 @@ export const FinancialDataModal = ({
 
         {/* Content - Scrollable */}
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="space-y-6">
+          <div className="space-y-6 pb-4">
             {/* Currency Selection */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -145,7 +145,7 @@ export const FinancialDataModal = ({
         </div>
 
         {/* Footer - Fixed */}
-        <div className="p-6 pb-8 border-t border-gray-200 bg-gray-50 flex-shrink-0">
+        <div className="p-6 pb-6 border-t border-gray-200 bg-gray-50 flex-shrink-0">
           <div className="flex space-x-3">
             <button
               onClick={onBack}

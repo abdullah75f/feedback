@@ -44,7 +44,10 @@ export const PostConfirmationWorkflow = ({
   const handleLPRConfirm = async (submitLPR: boolean) => {
     setLprSubmission(submitLPR);
     
-    // Complete the workflow
+    // Move to completion step instead of immediately completing
+    setCurrentStep('complete');
+    
+    // Send to backend in the background
     if (venue && financial) {
       const submission: LPRSubmission = {
         submitLPR,
@@ -87,7 +90,17 @@ export const PostConfirmationWorkflow = ({
       } catch (error) {
         console.error('❌ Error creating performance:', error);
       }
-      
+    }
+  };
+
+  const handleComplete = () => {
+    if (venue && financial && lprSubmission !== null) {
+      const submission: LPRSubmission = {
+        submitLPR: lprSubmission,
+        venue,
+        financial,
+        confirmedSongs
+      };
       onComplete(submission);
     }
   };
@@ -120,6 +133,8 @@ export const PostConfirmationWorkflow = ({
         return 'Step 2: Financial Information';
       case 'lpr':
         return 'Step 3: LPR Submission';
+      case 'complete':
+        return 'Complete!';
       default:
         return '';
     }
@@ -133,6 +148,8 @@ export const PostConfirmationWorkflow = ({
         return 'Enter the gross ticket sales for your performance';
       case 'lpr':
         return 'Choose whether to submit your Live Performance Return';
+      case 'complete':
+        return 'Your performance has been successfully recorded';
       default:
         return '';
     }
@@ -140,9 +157,9 @@ export const PostConfirmationWorkflow = ({
 
   if (!isVisible) return null;
 
-  return (
-    <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full shadow-2xl border border-white/20">
+      return (
+      <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-start justify-center pt-2 p-4 z-50">
+        <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full max-h-[95vh] shadow-2xl border border-white/20">
         {/* Header with Progress */}
         <div className="p-6 border-b border-gray-200">
           <div className="flex items-center justify-between mb-4">
@@ -163,13 +180,13 @@ export const PostConfirmationWorkflow = ({
           <div className="mb-4">
             <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
               <span>Progress</span>
-              <span>{currentStep === 'venue' ? '1' : currentStep === 'financial' ? '2' : '3'}/3</span>
+              <span>{currentStep === 'venue' ? '1' : currentStep === 'financial' ? '2' : currentStep === 'lpr' ? '3' : '4'}/4</span>
             </div>
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-blue-600 h-2 rounded-full transition-all duration-300"
                 style={{ 
-                  width: currentStep === 'venue' ? '33%' : currentStep === 'financial' ? '66%' : '100%' 
+                  width: currentStep === 'venue' ? '25%' : currentStep === 'financial' ? '50%' : currentStep === 'lpr' ? '75%' : '100%' 
                 }}
               ></div>
             </div>
@@ -212,6 +229,59 @@ export const PostConfirmationWorkflow = ({
             />
           )}
         </div>
+
+        {/* Completion Step */}
+        {currentStep === 'complete' && (
+          <div className="p-4 text-center">
+            <div className="w-14 h-14 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
+              <svg className="w-7 h-7 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            
+            <h3 className="text-lg font-bold text-gray-900 mb-2">
+              Successfully Recorded!
+            </h3>
+            
+            <p className="text-gray-600 mb-4 text-sm">
+              Performance saved securely.
+              {lprSubmission && ' LPR will be submitted.'}
+            </p>
+
+            {/* Compact Summary */}
+            <div className="bg-gray-50 rounded-lg p-3 mb-4">
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                {venue && (
+                  <div className="text-left">
+                    <span className="text-gray-600">Venue:</span>
+                    <div className="font-medium text-gray-900 truncate">{venue.name}</div>
+                  </div>
+                )}
+                {financial && (
+                  <div className="text-left">
+                    <span className="text-gray-600">Sales:</span>
+                    <div className="font-medium text-gray-900">{financial.grossTicketSales} {financial.currency}</div>
+                  </div>
+                )}
+                <div className="text-left">
+                  <span className="text-gray-600">Songs:</span>
+                  <div className="font-medium text-gray-900">{confirmedSongs.length}</div>
+                </div>
+                <div className="text-left">
+                  <span className="text-gray-600">LPR:</span>
+                  <div className="font-medium text-gray-900">{lprSubmission ? 'Yes' : 'No'}</div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleComplete}
+              className="px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+            >
+              Return to Dashboard
+            </button>
+          </div>
+        )}
 
         {/* Summary Footer */}
         {(currentStep === 'financial' || currentStep === 'lpr') && (

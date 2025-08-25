@@ -3,7 +3,7 @@ import { downsampleTo16k, encodeMp3FromInt16, uint8ToBase64 } from '../../../uti
 import { sendExternalAudioChunk } from '../../../api/api';
 import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 
-export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
+export const useRecording = (trackDataTransfer?: (bytes: number) => void, manualLocation?: any) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState('00:00');
@@ -66,12 +66,25 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
   }, []);
 
   const getLocationData = async () => {
+    // Use manual location if provided
+    if (manualLocation) {
+      console.log('📍 Using manual location data:', manualLocation);
+      return manualLocation;
+    }
+    
     try {
       const locationData = await getLocationWithFallback();
       return locationData ? { latitude: locationData.latitude, longitude: locationData.longitude } : {};
     } catch (error) {
       console.error('❌ Location data fetch failed:', error);
-      return {};
+      // Return fallback location data instead of empty object
+      return {
+        latitude: null,
+        longitude: null, 
+        city: 'Unknown',
+        country: 'Unknown',
+        error: 'Location services unavailable'
+      };
     }
   };
 
@@ -81,21 +94,28 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
     setError(null);
     try {
       console.log('📍 Getting location before recording...');
-      const loc = await getLocationData();
+      // Add timeout to prevent hanging
+      const locationPromise = getLocationData();
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Location timeout')), 10000)
+      );
+      const loc = await Promise.race([locationPromise, timeoutPromise]);
       setLocation(loc);
       if (typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number') {
         console.log('✅ Location obtained:', loc);
         setIsWaitingForLocation(false);
         return true;
       }
-      setError('Location access is required for recording. Please enable location services.');
+      console.log('⚠️ Location unavailable, continuing without location data...');
+      setLocation({ latitude: null, longitude: null, error: 'Location unavailable' });
       setIsWaitingForLocation(false);
-      return false;
+      return true; // Changed: Allow recording without location
     } catch (err) {
       console.error('❌ Failed to get location:', err);
-      setError('Failed to get location. Please try again.');
+      console.log('⚠️ Location error, continuing without location data...');
+      setLocation({ latitude: null, longitude: null, error: 'Location error' });
       setIsWaitingForLocation(false);
-      return false;
+      return true; // Changed: Allow recording without location
     }
   };
 
@@ -150,6 +170,16 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
           mp3: mp3Base64,
         };
 
+        // Debug: Log location source
+        if (loc?.isManual) {
+          console.log('📍 Using manual location in payload:', { 
+            lat: payload.lat, 
+            lon: payload.lon, 
+            city: loc.city, 
+            country: loc.country 
+          });
+        }
+
         // Calculate payload size for data tracking
         const payloadString = JSON.stringify(payload);
         const payloadBytes = new TextEncoder().encode(payloadString).length;
@@ -159,7 +189,9 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
         // Track data usage (request + response)
         if (trackDataTransfer) {
           const responseBytes = JSON.stringify(resp.data || {}).length;
-          trackDataTransfer(payloadBytes + responseBytes);
+          const totalBytes = payloadBytes + responseBytes;
+          console.log(`Audio chunk sent: ${payloadBytes} bytes payload + ${responseBytes} bytes response = ${totalBytes} bytes total`);
+          trackDataTransfer(totalBytes);
         }
         
         if (resp.ok) setLatestSongDetection(resp.data || null);
@@ -228,6 +260,16 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
             chunk_duration_sec: targetSeconds,
             mp3: mp3Base64,
           };
+
+          // Debug: Log location source
+          if (loc?.isManual) {
+            console.log('📍 Using manual location in worklet payload:', { 
+              lat: payload.lat, 
+              lon: payload.lon, 
+              city: loc.city, 
+              country: loc.country 
+            });
+          }
           const endpoint = (import.meta as any).env?.VITE_MATCHING_API_URL;
           // Dev preview in console: single object including mp3 fields
           if ((import.meta as any).env?.DEV) {
@@ -271,7 +313,9 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void) => {
             // Track data usage (request + response)
             if (trackDataTransfer) {
               const responseBytes = JSON.stringify(resp.data || {}).length;
-              trackDataTransfer(payloadBytes + responseBytes);
+              const totalBytes = payloadBytes + responseBytes;
+              console.log(`Worklet audio chunk sent: ${payloadBytes} bytes payload + ${responseBytes} bytes response = ${totalBytes} bytes total`);
+              trackDataTransfer(totalBytes);
             }
             
             if (resp.ok) setLatestSongDetection(resp.data || null);

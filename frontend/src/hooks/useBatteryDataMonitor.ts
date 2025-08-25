@@ -199,6 +199,9 @@ export const useBatteryDataMonitor = () => {
   const trackDataTransfer = (bytes: number) => {
     if (state.isMonitoring) {
       dataTransferredRef.current += bytes;
+      console.log(`Data tracked: +${bytes} bytes, total: ${dataTransferredRef.current} bytes (${(dataTransferredRef.current / 1024 / 1024).toFixed(3)} MB)`);
+      // Trigger a state update to force re-render with new data usage
+      setState(prev => ({ ...prev }));
     }
   };
 
