@@ -31,7 +31,14 @@ export default function GoogleCallback() {
         const { ok, data } = await googleAuthCallback(code);
         
         if (!ok) {
-          setError(data.detail || 'Failed to authenticate with Google');
+          const errorMessage = data.detail || 'Failed to authenticate with Google';
+          
+          // Check if this is a deleted account error and provide helpful guidance
+          if (errorMessage.includes('permanently deleted') || errorMessage.includes('deleted and cannot be restored')) {
+            setError('Your account has been permanently deleted and cannot be restored. You can create a new account with the same email if needed.');
+          } else {
+            setError(errorMessage);
+          }
           setLoading(false);
           return;
         }

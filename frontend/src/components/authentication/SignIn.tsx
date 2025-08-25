@@ -1,10 +1,11 @@
-import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useRef, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
 import { loginUser, getGoogleAuthUrl } from '../../api/api';
 
 export default function SignIn() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     username: '',
@@ -12,7 +13,19 @@ export default function SignIn() {
   });
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isAccountDeleted, setIsAccountDeleted] = useState(false);
+  const [showDeletionMessage, setShowDeletionMessage] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  // Check for deletion redirect
+  useEffect(() => {
+    const urlParams = new URLSearchParams(location.search);
+    if (urlParams.get('deleted') === 'true') {
+      setShowDeletionMessage(true);
+      setIsAccountDeleted(true);
+      setErrors(['Your account has been successfully deleted and you have been logged out for security reasons.']);
+    }
+  }, [location]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -22,12 +35,20 @@ export default function SignIn() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors([]);
+    setIsAccountDeleted(false);
     setLoading(true);
     try {
       const { ok, data } = await loginUser(formData.username, formData.password);
       if (!ok) {
         if (data?.detail) {
-          setErrors([typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)]);
+          const errorMessage = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+          
+          // Check if this is a deleted account error
+          if (errorMessage.includes('permanently deleted') || errorMessage.includes('deleted and cannot be restored')) {
+            setIsAccountDeleted(true);
+          }
+          
+          setErrors([errorMessage]);
         } else {
           setErrors(['Login failed. Please try again.']);
         }
@@ -94,10 +115,35 @@ export default function SignIn() {
 
         <form className="space-y-3" onSubmit={handleSubmit}>
           {errors.length > 0 && (
-            <div className="mb-2 text-red-600 text-xs">
+            <div className={`mb-2 text-xs p-3 rounded-lg border ${
+              isAccountDeleted 
+                ? 'bg-orange-50 text-orange-700 border-orange-200' 
+                : 'bg-red-50 text-red-600 border-red-200'
+            }`}>
+              {isAccountDeleted && (
+                <div className="flex items-start space-x-2 mb-2">
+                  <svg className="w-4 h-4 text-orange-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
+                  <div className="font-semibold text-orange-800">Account Permanently Deleted</div>
+                </div>
+              )}
               {errors.map((err, idx) => (
-                <div key={idx}>{err}</div>
+                <div key={idx} className={isAccountDeleted ? 'text-orange-700' : 'text-red-600'}>
+                  {err}
+                </div>
               ))}
+              {isAccountDeleted && (
+                <div className="mt-3 pt-2 border-t border-orange-200">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/create-account')}
+                    className="text-orange-800 hover:text-orange-900 underline font-medium"
+                  >
+                    Create a new account →
+                  </button>
+                </div>
+              )}
             </div>
           )}
           

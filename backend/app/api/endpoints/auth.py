@@ -47,12 +47,20 @@ async def login(
             detail="Invalid username or password"
         )
     
-    # Check if user is active
+    # Check if user is active (includes deleted accounts)
     if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Account is deactivated"
-        )
+        # Check if this is a deleted account by looking for deletion markers
+        if (user.email.startswith("ANON_") or user.username.startswith("ANON_") or 
+            user.email.startswith("DELETED_") or user.username.startswith("DELETED_")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is deactivated. Please contact support for assistance."
+            )
     
     # Authenticate user
     authenticated_user = await authenticate_user(session, user_credentials.username, user_credentials.password)
@@ -276,7 +284,21 @@ async def google_auth_callback(
         existing_user = await get_user_by_email(session, email)
         
         if existing_user:
-            # User exists, log them in
+            # Check if the existing user account is deleted
+            if not existing_user.is_active:
+                if (existing_user.email.startswith("ANON_") or existing_user.username.startswith("ANON_") or 
+                    existing_user.email.startswith("DELETED_") or existing_user.username.startswith("DELETED_")):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
+                    )
+                else:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Account is deactivated. Please contact support for assistance."
+                    )
+            
+            # User exists and is active, log them in
             user = existing_user
         else:
             # Create new user
