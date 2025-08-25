@@ -210,6 +210,20 @@ export async function reuploadSong(songId: string, file: File) {
   return { ok: response.ok, data: result };
 }
 
+export async function revertSongAfterReupload(songId: string, originalData: any) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/${songId}/revert`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(originalData),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
 export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal) {
   const url = import.meta.env.VITE_MATCHING_API_URL ;
   const res = await fetch(url, {

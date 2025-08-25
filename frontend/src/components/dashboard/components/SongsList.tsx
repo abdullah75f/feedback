@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import type { Song } from '../../../types/song';
 import { SongStatus, CommercialReleaseStatus } from '../../../types/song';
-import { getSongs, deleteSong, updateSongMetadata, reuploadSong } from '../../../api/api';
+import { 
+  getSongs, 
+  deleteSong, 
+  updateSongMetadata, 
+  reuploadSong, 
+  revertSongAfterReupload 
+} from '../../../api/api';
 import { SongMetadataForm } from './SongMetadataForm';
 
 interface SongsListProps {
@@ -366,11 +372,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     if (reuploadedSongData && originalSongData) {
       try {
         // Revert the song back to its original state by calling the backend
-        const revertResult = await updateSongMetadata(reuploadedSongData.id, {
-          title: originalSongData.title,
-          isrc: originalSongData.isrc || undefined,
-          commercial_release: originalSongData.commercial_release
-        });
+        const revertResult = await revertSongAfterReupload(reuploadedSongData.id, originalSongData);
         
         if (revertResult.ok) {
           // Successfully reverted - the backend will handle restoring AudD data

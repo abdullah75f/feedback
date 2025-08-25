@@ -1369,6 +1369,66 @@ async def verify_song_with_audd(
             detail="Internal server error during song verification"
         )
 
+@router.post("/{song_id}/revert", response_model=SongResponse)
+async def revert_song_after_reupload(
+    song_id: str,
+    original_data: dict,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    """Revert a song back to its original state after reupload cancellation"""
+    try:
+        # Check if song exists
+        song = await get_song_by_id(session, song_id, current_user.id)
+        if not song:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Song not found"
+            )
+        
+        # Update song with original metadata and AudD data
+        statement = (
+            update(Song)
+            .where(Song.id == song.id, Song.user_id == current_user.id)
+            .values(
+                title=original_data.get('title', song.title),
+                isrc=original_data.get('isrc'),
+                commercial_release=original_data.get('commercial_release', song.commercial_release),
+                audd_artist_name=original_data.get('audd_artist_name'),
+                audd_title=original_data.get('audd_title'),
+                audd_duration=original_data.get('audd_duration'),
+                audd_isrc=original_data.get('audd_isrc'),
+                verification_notes=original_data.get('verification_notes'),
+                status=original_data.get('status', SongStatus.VERIFIED),
+                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+            )
+        )
+        await session.exec(statement)
+        await session.commit()
+        
+        logger.info(f"Successfully reverted song {song_id} to original state")
+        
+        # Return updated song
+        song = await get_song_by_id(session, song_id, current_user.id)
+        try:
+            s3_url = generate_s3_url(song.s3_key)
+            nonce = extract_nonce_from_encrypted_file(s3_url)
+        except Exception:
+            nonce = ""
+        response_data = song.dict()
+        response_data['file_path'] = s3_url
+        response_data['nonce'] = nonce
+        return response_data
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error reverting song: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error during revert"
+        )
+
 
 
 
