@@ -1,5 +1,32 @@
 import { useState, useEffect } from 'react';
 
+// Helper function to get current user email from JWT
+const getCurrentUserEmail = async (): Promise<string | null> => {
+  try {
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      return null;
+    }
+
+    const response = await fetch('/api/v1/users/me', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (response.ok) {
+      const userData = await response.json();
+      return userData.email;
+    }
+    return null;
+  } catch (error) {
+    console.error('Failed to get current user email:', error);
+    return null;
+  }
+};
+
 interface UserDataRequest {
   type: 'delete' | 'export' | 'access';
   email: string;
@@ -112,10 +139,18 @@ export const useGDPRCompliance = () => {
     }
   };
 
-  const requestDataDeletion = async (email: string, reason?: string): Promise<{ success: boolean; message: string }> => {
+  const requestDataDeletion = async (reason?: string): Promise<{ success: boolean; message: string; immediate_logout?: boolean }> => {
+    // Get current user email from JWT
+    const userEmail = await getCurrentUserEmail();
+    if (!userEmail) {
+      return {
+        success: false,
+        message: 'Unable to identify user. Please log in again.'
+      };
+    }
     const request: UserDataRequest = {
       type: 'delete',
-      email,
+      email: userEmail,
       reason,
       timestamp: Date.now(),
       status: 'pending'
@@ -131,22 +166,41 @@ export const useGDPRCompliance = () => {
         userDataRequests: updatedRequests
       }));
 
-      // In a real app, this would send the request to your backend
-      // For now, we'll simulate the API call
-      const response = await fetch('/api/v1/gdpr/delete-request', {
+      // Send the request to the backend
+      const token = localStorage.getItem('access_token');
+      const response = await fetch('/api/v1/privacy/delete-user-data', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
+          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          email,
-          reason,
-          timestamp: request.timestamp
+          reason: reason || 'User requested data deletion'
         })
       });
 
       if (response.ok) {
+        const result = await response.json();
+        
+        // Handle immediate logout if requested
+        if (result.immediate_logout) {
+          // Clear all authentication data
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('user_data');
+          localStorage.removeItem('feedback_gdpr_requests');
+          
+          // Show logout message briefly before redirect
+          setTimeout(() => {
+            window.location.href = '/signin?deleted=true';
+          }, 2000);
+          
+          return {
+            success: true,
+            message: 'Account successfully deleted. You will be automatically logged out.',
+            immediate_logout: true
+          };
+        }
+        
         return {
           success: true,
           message: 'Data deletion request submitted successfully. You will receive a confirmation email within 30 days.'
@@ -175,10 +229,18 @@ export const useGDPRCompliance = () => {
     }
   };
 
-  const requestDataExport = async (email: string): Promise<{ success: boolean; message: string }> => {
+  const requestDataExport = async (): Promise<{ success: boolean; message: string }> => {
+    // Get current user email from JWT
+    const userEmail = await getCurrentUserEmail();
+    if (!userEmail) {
+      return {
+        success: false,
+        message: 'Unable to identify user. Please log in again.'
+      };
+    }
     const request: UserDataRequest = {
       type: 'export',
-      email,
+      email: userEmail,
       timestamp: Date.now(),
       status: 'pending'
     };
@@ -193,17 +255,15 @@ export const useGDPRCompliance = () => {
         userDataRequests: updatedRequests
       }));
 
-      // In a real app, this would send the request to your backend
-      const response = await fetch('/api/v1/gdpr/export-request', {
+      // Send the request to the backend
+      const token = localStorage.getItem('access_token');
+      const response = await fetch('/api/v1/privacy/export-data', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
+          'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({
-          email,
-          timestamp: request.timestamp
-        })
+        body: JSON.stringify({})
       });
 
       if (response.ok) {
