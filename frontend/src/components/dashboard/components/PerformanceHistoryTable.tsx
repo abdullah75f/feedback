@@ -12,7 +12,7 @@ interface PerformanceHistoryTableProps {
 const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ performances, isLoading }) => {
   const [selectedPerformance, setSelectedPerformance] = useState<PerformanceDetail | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [loadingDetails, setLoadingDetails] = useState<string | null>(null);
   const [exportingPDF, setExportingPDF] = useState(false);
   const [exportingCSV, setExportingCSV] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -23,7 +23,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
   });
 
   const handleViewDetails = async (performanceId: string) => {
-    setLoadingDetails(true);
+    setLoadingDetails(performanceId);
     try {
       const details = await getPerformanceDetail(performanceId);
       setSelectedPerformance(details);
@@ -31,7 +31,7 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
     } catch (error) {
       console.error('Failed to load performance details:', error);
     } finally {
-      setLoadingDetails(false);
+      setLoadingDetails(null);
     }
   };
 
@@ -257,10 +257,10 @@ const PerformanceHistoryTable: React.FC<PerformanceHistoryTableProps> = ({ perfo
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     <button
                       onClick={() => handleViewDetails(performance.id)}
-                      disabled={loadingDetails}
+                      disabled={loadingDetails === performance.id}
                       className="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-blue-700 bg-blue-100 hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {loadingDetails ? (
+                      {loadingDetails === performance.id ? (
                         <>
                           <svg className="animate-spin -ml-1 mr-2 h-3 w-3 text-blue-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
