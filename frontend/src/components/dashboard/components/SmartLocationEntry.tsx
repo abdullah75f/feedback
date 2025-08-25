@@ -131,7 +131,7 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
           }
         }
       } catch (placesError) {
-        console.log('Google Places API failed, trying alternative...');
+
       }
 
       // Fallback: Use GeoNames API if Google Places didn't work
@@ -158,7 +158,7 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
             }
           }
         } catch (geoError) {
-          console.log('GeoNames API also failed');
+  
         }
       }
 

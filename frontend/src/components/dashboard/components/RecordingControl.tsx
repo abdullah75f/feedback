@@ -123,7 +123,7 @@ export const RecordingControl = () => {
       const hasLocation = typeof lat === 'number' && typeof lon === 'number';
       
       if (!hasLocation) {
-        console.log('⚠️ No location available, offering manual entry...');
+
         setShowManualLocation(true);
         return; // Wait for manual location or skip
       }
@@ -156,7 +156,7 @@ export const RecordingControl = () => {
   };
 
   const handleSongConfirmation = (confirmedSongs: DetectedSong[]) => {
-    console.log('Confirmed songs:', confirmedSongs);
+    
     setConfirmedSongs(confirmedSongs);
     setShowSongConfirmation(false);
     setDetectedSongs([]);
@@ -184,7 +184,7 @@ export const RecordingControl = () => {
 
   // Long set handlers
   const handleSplitRecording = () => {
-    console.log('Splitting recording due to long set');
+    
     handleToggleRecording(); // Stop current recording
     // Start new recording segment
     setTimeout(() => {
@@ -194,12 +194,12 @@ export const RecordingControl = () => {
 
   // Matching failure handlers
   const handleRetrySong = (songId: string) => {
-    console.log('Retrying song identification for:', songId);
+    
     // Implement retry logic
   };
 
   const handleLogAsUnknown = (songId: string) => {
-    console.log('Logging song as unknown:', songId);
+    
     setFailedSongs(prev => prev.filter(song => song.id !== songId));
   };
 
@@ -225,7 +225,7 @@ export const RecordingControl = () => {
   }, [isRecording]);
 
   const handlePostConfirmationComplete = (submission: LPRSubmission) => {
-    console.log('Post-confirmation complete:', submission);
+    
     // TODO: Send submission to backend
     setShowPostConfirmation(false);
     setConfirmedSongs([]);
@@ -612,13 +612,13 @@ export const RecordingControl = () => {
         onLocationSet={(location) => {
           setManualLocationData(location);
           setShowManualLocation(false);
-          console.log('✅ Manual location set with coordinates:', location);
+  
           // Continue to performance warning after manual location is set
           setShowPerformanceWarning(true);
         }}
         onCancel={() => {
           setShowManualLocation(false);
-          console.log('⚠️ User cancelled location entry, returning to dashboard...');
+  
           // Cancel the entire recording flow - return to normal dashboard state
         }}
       />

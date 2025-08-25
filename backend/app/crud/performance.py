@@ -2,6 +2,9 @@ from sqlmodel import Session, select
 from typing import List, Optional
 from datetime import datetime, timezone
 import uuid
+import logging
+
+logger = logging.getLogger(__name__)
 
 from ..models.performance import Performance
 from ..models.confirmed_song import ConfirmedSong
@@ -12,7 +15,7 @@ class PerformanceCRUD:
     @staticmethod
     async def create_performance(db: Session, performance_data: PerformanceCreate, user_id: str) -> Performance:
         """Create a new performance record with all related data"""
-        print(f"📝 Creating performance record for user: {user_id}")
+        logger.info(f"📝 Creating performance record for user: {user_id}")
         
         # Create performance record
         performance = Performance(
@@ -28,13 +31,13 @@ class PerformanceCRUD:
             is_completed=True
         )
         
-        print(f"📝 Adding performance to database...")
+        logger.info(f"📝 Adding performance to database...")
         db.add(performance)
-        print(f"📝 Committing to database...")
+        logger.info(f"📝 Committing to database...")
         await db.commit()
-        print(f"📝 Refreshing performance object...")
+        logger.info(f"📝 Refreshing performance object...")
         await db.refresh(performance)
-        print(f"📝 Performance created with ID: {performance.id}")
+        logger.info(f"📝 Performance created with ID: {performance.id}")
         
         # Create confirmed songs
         for song_data in performance_data.confirmed_songs:

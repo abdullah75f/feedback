@@ -1,7 +1,10 @@
 import httpx
+import logging
 from typing import Optional, Dict, Any
 from ..core.config import settings
 from ..schemas.performance import VenueLookupResponse
+
+logger = logging.getLogger(__name__)
 
 class VenueService:
     
@@ -49,7 +52,7 @@ class VenueService:
                     
                     # Check for API errors
                     if data.get("status") != "OK" and data.get("status") != "ZERO_RESULTS":
-                        print(f"❌ Google Places API error: {data.get('status')} - {data.get('error_message', 'Unknown error')}")
+                        logger.error(f"❌ Google Places API error: {data.get('status')} - {data.get('error_message', 'Unknown error')}")
                         return None
                     
                     if data.get("results") and len(data["results"]) > 0:
@@ -66,7 +69,7 @@ class VenueService:
                 return None
                 
         except Exception as e:
-            print(f"❌ Google Places lookup failed: {e}")
+            logger.error(f"❌ Google Places lookup failed: {e}")
             return None
     
     def _extract_country_from_google_venue(self, venue: Dict[str, Any]) -> Optional[str]:

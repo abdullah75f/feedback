@@ -884,11 +884,7 @@ async def update_song_metadata_endpoint(
 ):
     """Update song metadata"""
     try:
-        # Debug: Log what we received
-        logger.info(f"Received metadata update request for song {song_id}")
-        logger.info(f"Metadata received: {metadata}")
-        logger.info(f"Metadata type: {type(metadata)}")
-        logger.info(f"Metadata dict: {metadata.dict()}")
+
         # Check if song exists
         song = await get_song_by_id(session, song_id, current_user.id)
         if not song:
@@ -1475,118 +1471,7 @@ async def verify_song_with_audd(
 
 
 
-@router.post("/test-verification/{song_id}")
-async def test_verification(
-    song_id: str,
-    current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db)
-):
-    """Test endpoint to manually trigger verification for debugging"""
-    try:
-        logger.info(f"Manual verification test for song {song_id}")
-        
-        # Get song from database
-        song = await get_song_by_id(session, song_id, current_user.id)
-        if not song:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Song not found"
-            )
-        
-        logger.info(f"Found song: {song.title}, status: {song.status}")
-        
-        # Generate S3 URL and extract nonce from encrypted file for decryption
-        try:
-            s3_url = generate_s3_url(song.s3_key)
-            nonce = extract_nonce_from_encrypted_file(s3_url)
-            logger.info(f"Extracted nonce: {nonce}")
-        except Exception as e:
-            logger.error(f"Failed to extract nonce: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to extract nonce: {str(e)}"
-            )
-        
-        # Call AudD API for verification
-        try:
-            audd_result = await audd_service.recognize_song(
-                audio_url=s3_url,
-                artist_name=current_user.username,
-                isrc=song.isrc,
-                encryption_key=song.encrypted_key,
-                nonce=nonce
-            )
-            logger.info(f"AudD API call completed: {audd_result}")
-        except Exception as e:
-            logger.error(f"Error calling AudD API: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error calling AudD API: {str(e)}"
-            )
-        
-        # Update song with verification results and AudD metadata in one operation
-        if audd_result.verified:
-            # Update both status and AudD metadata
-            statement = (
-                update(Song)
-                .where(Song.id == song_id, Song.user_id == current_user.id)
-                .values(
-                    status=SongStatus.VERIFIED,
-                    audd_artist_name=audd_result.artist_name,
-                    audd_title=audd_result.title,
-                    audd_duration=audd_result.duration,
-                    audd_isrc=audd_result.isrc,
-                    verification_notes=f"✅ Manual test verification via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
-                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                )
-            )
-            await session.exec(statement)
-            await session.commit()
-            logger.info(f"Song {song_id} manually verified with AudD metadata populated")
-        elif audd_result.needs_review:
-            # Update both status and AudD metadata
-            statement = (
-                update(Song)
-                .where(Song.id == song_id, Song.user_id == current_user.id)
-                .values(
-                    status=SongStatus.FLAGGED,
-                    audd_artist_name=audd_result.artist_name,
-                    audd_title=audd_result.title,
-                    audd_duration=audd_result.duration,
-                    audd_isrc=audd_result.isrc,
-                    verification_notes=f"⚠️ Manual test verification via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
-                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                )
-            )
-            await session.exec(statement)
-            await session.commit()
-            logger.info(f"Song {song_id} manually flagged for review with AudD metadata populated")
-        else:
-            # Keep as pending if verification failed
-            await update_song_verification(
-                session, 
-                song_id, 
-                audd_result.verified, 
-                audd_result.needs_review,
-                verification_notes=f"❌ Manual test verification failed via AudD API: Could not recognize song. Profile artist: {current_user.username}"
-            )
-            logger.info(f"Song {song_id} manual verification failed, keeping as pending")
-        
-        return {
-            "message": "Verification test completed",
-            "song_id": song_id,
-            "audd_result": audd_result.dict(),
-            "new_status": "VERIFIED" if audd_result.verified else "FLAGGED" if audd_result.needs_review else "PENDING"
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error in test verification for song {song_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Test verification failed: {str(e)}"
-        )
+
 
 
 

@@ -2,6 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 from typing import List, Optional
 import httpx
+import logging
+
+logger = logging.getLogger(__name__)
 
 from ...db.database import get_db
 from ...crud.performance import PerformanceCRUD
@@ -25,10 +28,10 @@ async def create_performance(
     db: Session = Depends(get_db)
 ):
     """Create a new performance record with all related data"""
-    print(f"🎯 Received performance creation request from user {current_user.id}: {performance_data}")
+    logger.info(f"🎯 Received performance creation request from user {current_user.id}: {performance_data}")
     try:
         performance = await PerformanceCRUD.create_performance(db, performance_data, current_user.id)
-        print(f"✅ Performance created successfully with ID: {performance.id} for user: {current_user.id}")
+        logger.info(f"✅ Performance created successfully with ID: {performance.id} for user: {current_user.id}")
         return PerformanceResponse(
             id=performance.id,
             recording_id=performance.recording_id,
@@ -44,7 +47,7 @@ async def create_performance(
             updated_at=performance.updated_at
         )
     except Exception as e:
-        print(f"❌ Error creating performance: {str(e)}")
+        logger.error(f"❌ Error creating performance: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create performance: {str(e)}"

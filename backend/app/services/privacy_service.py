@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import base64
 import json
+import logging
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional, List, Union
 from cryptography.fernet import Fernet
@@ -10,6 +11,8 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 import os
 import uuid
 from enum import Enum
+
+logger = logging.getLogger(__name__)
 
 class DataCategory(Enum):
     PERSONAL_INFORMATION = "personal_information"
@@ -50,7 +53,7 @@ class PrivacyService:
             encrypted_data = self.fernet.encrypt(json_data.encode())
             return base64.urlsafe_b64encode(encrypted_data).decode()
         except Exception as e:
-            print(f"Encryption error: {e}")
+            logger.error(f"Encryption error: {e}")
             return json.dumps(data)  # Fallback to plain JSON
             
     def decrypt_data(self, encrypted_data: str) -> Dict[str, Any]:
@@ -60,7 +63,7 @@ class PrivacyService:
             decrypted_data = self.fernet.decrypt(decoded_data)
             return json.loads(decrypted_data.decode())
         except Exception as e:
-            print(f"Decryption error: {e}")
+            logger.error(f"Decryption error: {e}")
             return {}
             
     def hash_personal_data(self, data: str) -> str:

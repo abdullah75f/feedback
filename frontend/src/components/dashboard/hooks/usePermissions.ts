@@ -208,9 +208,9 @@ export const usePermissions = () => {
       const locationGranted = await requestLocationPermission();
       
       if (!locationGranted) {
-        console.log('⚠️ Location permission failed, but continuing with microphone only...');
+
         // For now, allow the app to continue without location
-        // TODO: Make location truly optional in the future
+        // Note: Location is currently required but could be made optional in the future
         setIsRequesting(false);
         return true; // Changed from false to true to allow continuation
       }

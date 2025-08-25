@@ -223,12 +223,8 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
 
   const handlePlay = async (song: Song & { nonce?: string }) => {
     try {
-      console.log('handlePlay called for song:', song);
-      
       // Use our backend endpoint to stream the decrypted audio
       const token = localStorage.getItem('access_token');
-      console.log('Using token:', token ? token.substring(0, 20) + '...' : 'null');
-      console.log('Full token:', token);
       
       const response = await fetch(`/api/v1/songs/${song.id}/audio`, {
         method: 'GET',
@@ -237,17 +233,12 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         },
       });
       
-      console.log('Response status:', response.status);
-      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
-      
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       
       // Get the audio blob
       const audioBlob = await response.blob();
-      console.log('Audio blob size:', audioBlob.size, 'bytes');
-      console.log('Audio blob type:', audioBlob.type);
       
       // Create a URL for the blob
       const audioUrl = URL.createObjectURL(audioBlob);
@@ -257,7 +248,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       // Reset duration
       setAudioDuration(0);
       
-      console.log('Audio loaded successfully from backend endpoint');
+      // Audio loaded successfully
     } catch (err: any) {
       console.error('Playback error:', err);
       alert('Failed to play audio: ' + (err.message || err));
@@ -351,9 +342,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     if (!reuploadedSongData) return;
     
     try {
-      // Debug: Log what we're sending
-      console.log('Sending metadata update:', metadata);
-      console.log('Song ID:', reuploadedSongData.id);
+
       
       // Update the song metadata
       const result = await updateSongMetadata(reuploadedSongData.id, metadata);
@@ -377,7 +366,6 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     if (reuploadedSongData && originalSongData) {
       try {
         // Revert the song back to its original state
-        console.log('Reverting song to original state:', originalSongData);
         
         // Update the song back to its original metadata
         const revertResult = await updateSongMetadata(reuploadedSongData.id, {
@@ -387,7 +375,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         });
         
         if (revertResult.ok) {
-          console.log('Successfully reverted song to original state');
+          // Successfully reverted
         } else {
           console.error('Failed to revert song:', revertResult);
         }
@@ -636,7 +624,6 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                       className="w-full"
                       onLoadedMetadata={(e) => {
                         const audio = e.target as HTMLAudioElement;
-                        console.log('Audio loaded, duration:', audio.duration);
                         setAudioDuration(audio.duration);
                       }}
                       onError={(e) => {

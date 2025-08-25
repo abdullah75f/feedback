@@ -61,12 +61,12 @@ export default function Dashboard() {
     setTimeout(() => {
       setRefreshTrigger(prev => prev + 1);
     }, 500); // Small delay to ensure backend has processed the upload
-    console.log('Song uploaded:', song);
+
   };
 
   const handleEditSong = (song: Song) => {
     // TODO: Implement edit functionality
-    console.log('Edit song:', song);
+
   };
 
   const handleRefreshSongs = () => {

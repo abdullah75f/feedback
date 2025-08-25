@@ -86,17 +86,17 @@ const OfflineModeHandler: React.FC<OfflineModeHandlerProps> = ({ children }) => 
 
   const syncPerformanceData = async (data: any) => {
     // Implementation for syncing performance data
-    console.log('Syncing performance data:', data);
+    
   };
 
   const syncVenueData = async (data: any) => {
     // Implementation for syncing venue data
-    console.log('Syncing venue data:', data);
+    
   };
 
   const syncFinancialData = async (data: any) => {
     // Implementation for syncing financial data
-    console.log('Syncing financial data:', data);
+    
   };
 
   const addToBuffer = (type: BufferedData['type'], data: any) => {

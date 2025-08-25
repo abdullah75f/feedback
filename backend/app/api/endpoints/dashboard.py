@@ -3,6 +3,9 @@ from sqlmodel import Session, select, func
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from collections import Counter
+import logging
+
+logger = logging.getLogger(__name__)
 
 from ...db.database import get_db
 from ...models.user import User
@@ -114,7 +117,7 @@ async def get_performance_history(
                 if venue_data and venue_data.country:
                     country = venue_data.country
             except Exception as e:
-                print(f"Failed to lookup country for performance {performance.id}: {e}")
+                logger.error(f"Failed to lookup country for performance {performance.id}: {e}")
         
         history_items.append(PerformanceHistoryItem(
             id=performance.id,
@@ -177,7 +180,7 @@ async def get_performance_detail(
             if venue_data and venue_data.country:
                 country = venue_data.country
         except Exception as e:
-            print(f"Failed to lookup country for performance {performance.id}: {e}")
+            logger.error(f"Failed to lookup country for performance {performance.id}: {e}")
     
     return PerformanceDetail(
         id=performance.id,
