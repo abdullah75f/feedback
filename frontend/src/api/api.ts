@@ -3,6 +3,7 @@ const API_BASE_URL = ''; // Use relative URLs for proxy
 
 // Import types
 import type { DashboardSummary, PerformanceHistoryItem, PerformanceDetail } from '../components/dashboard/types';
+import { AuthInterceptor } from '../utils/authInterceptor';
 
 // API utility for authentication endpoints
 
@@ -287,12 +288,10 @@ export async function getUserPerformances() {
 
 // Dashboard API
 export const getDashboardSummary = async (): Promise<DashboardSummary> => {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/dashboard/summary`, {
+  const response = await AuthInterceptor.fetchWithAuth(`${API_BASE_URL}/api/v1/dashboard/summary`, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      'Content-Type': 'application/json'
     }
   });
   
@@ -304,12 +303,10 @@ export const getDashboardSummary = async (): Promise<DashboardSummary> => {
 };
 
 export const getPerformanceHistory = async (limit: number = 50, offset: number = 0): Promise<PerformanceHistoryItem[]> => {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/dashboard/history?limit=${limit}&offset=${offset}`, {
+  const response = await AuthInterceptor.fetchWithAuth(`${API_BASE_URL}/api/v1/dashboard/history?limit=${limit}&offset=${offset}`, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      'Content-Type': 'application/json'
     }
   });
   
@@ -321,12 +318,10 @@ export const getPerformanceHistory = async (limit: number = 50, offset: number =
 };
 
 export const getPerformanceDetail = async (performanceId: string): Promise<PerformanceDetail> => {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${API_BASE_URL}/api/v1/dashboard/performance/${performanceId}/detail`, {
+  const response = await AuthInterceptor.fetchWithAuth(`${API_BASE_URL}/api/v1/dashboard/performance/${performanceId}/detail`, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      'Content-Type': 'application/json'
     }
   });
   

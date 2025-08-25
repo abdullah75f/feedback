@@ -7,6 +7,7 @@ import React from 'react';
 
 export class AuthInterceptor {
   private static instance: AuthInterceptor;
+  private static isLoggingOut = false; // Prevent multiple logout attempts
   
   private constructor() {}
   
@@ -30,10 +31,11 @@ export class AuthInterceptor {
         if (data.detail && (
           data.detail.includes('permanently deleted') ||
           data.detail.includes('deleted and cannot be restored') ||
-          data.detail.includes('Authentication revoked')
+          data.detail.includes('Authentication revoked') ||
+          data.detail.includes('Account has been permanently deleted')
         )) {
           // Account has been deleted - force logout
-          AuthInterceptor.forceLogout('Your account has been permanently deleted.');
+          AuthInterceptor.forceLogout('Your account has been permanently deleted. You have been logged out.');
           return response;
         }
         
@@ -41,7 +43,8 @@ export class AuthInterceptor {
         if (data.detail && (
           data.detail.includes('Could not validate credentials') ||
           data.detail.includes('Inactive user') ||
-          data.detail.includes('Token expired')
+          data.detail.includes('Token expired') ||
+          data.detail.includes('Account is deactivated')
         )) {
           // Token is invalid or expired - force logout
           AuthInterceptor.forceLogout('Your session has expired. Please log in again.');
@@ -61,9 +64,17 @@ export class AuthInterceptor {
    * Force logout user and redirect to login
    */
   private static forceLogout(message: string) {
+    // Prevent multiple logout attempts
+    if (AuthInterceptor.isLoggingOut) {
+      return;
+    }
+    
+    AuthInterceptor.isLoggingOut = true;
+    
     // Clear authentication data
     localStorage.removeItem('access_token');
     localStorage.removeItem('user_data');
+    localStorage.removeItem('refresh_token');
     
     // Show user-friendly message
     if (typeof window !== 'undefined') {
@@ -73,10 +84,49 @@ export class AuthInterceptor {
       });
       window.dispatchEvent(logoutEvent);
       
-      // Redirect to login page
+      // Redirect to login page with deletion parameter if it's a deleted account
       setTimeout(() => {
-        window.location.href = '/signin';
-      }, 2000);
+        const isDeletedAccount = message.includes('permanently deleted');
+        const redirectUrl = isDeletedAccount ? '/signin?deleted=true' : '/signin';
+        window.location.href = redirectUrl;
+      }, 1000);
+    }
+  }
+  
+  /**
+   * Check if user account still exists (for startup validation)
+   */
+  static async validateAccountStatus(): Promise<boolean> {
+    try {
+      const token = localStorage.getItem('access_token');
+      if (!token) {
+        return false;
+      }
+      
+      const response = await fetch('/api/v1/users/me', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      if (response.status === 401 || response.status === 403) {
+        const data = await response.json();
+        console.log('Account validation failed:', data.detail);
+        
+        // Any 401/403 means the token is invalid or account is deleted
+        // Clear the invalid token
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user_data');
+        return false;
+      }
+      
+      return response.ok;
+    } catch (error) {
+      console.error('Failed to validate account status:', error);
+      // Clear tokens on any error
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('user_data');
+      return false;
     }
   }
   
