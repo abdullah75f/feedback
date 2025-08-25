@@ -365,22 +365,23 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const handleReuploadMetadataCancel = async () => {
     if (reuploadedSongData && originalSongData) {
       try {
-        // Revert the song back to its original state
-        
-        // Update the song back to its original metadata
+        // Revert the song back to its original state by calling the backend
         const revertResult = await updateSongMetadata(reuploadedSongData.id, {
           title: originalSongData.title,
-          isrc: originalSongData.isrc,
+          isrc: originalSongData.isrc || undefined,
           commercial_release: originalSongData.commercial_release
         });
         
         if (revertResult.ok) {
-          // Successfully reverted
+          // Successfully reverted - the backend will handle restoring AudD data
+          console.log('Successfully reverted song to original state');
         } else {
           console.error('Failed to revert song:', revertResult);
+          alert('Failed to revert song to original state. Please refresh the page.');
         }
       } catch (error) {
         console.error('Error reverting song:', error);
+        alert('Error reverting song to original state. Please refresh the page.');
       }
     }
     

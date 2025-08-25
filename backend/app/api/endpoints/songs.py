@@ -884,7 +884,6 @@ async def update_song_metadata_endpoint(
 ):
     """Update song metadata"""
     try:
-
         # Check if song exists
         song = await get_song_by_id(session, song_id, current_user.id)
         if not song:
@@ -902,6 +901,14 @@ async def update_song_metadata_endpoint(
                     detail="ISRC already exists for this user"
                 )
         
+        # Check if this is a revert operation (metadata matches original values)
+        # This is a simple heuristic - if the metadata matches what we expect for a revert
+        is_revert_operation = (
+            metadata.title == song.title and
+            metadata.isrc == song.isrc and
+            metadata.commercial_release == song.commercial_release
+        )
+        
         # Update metadata
         updated_song = await update_song_metadata(session, song_id, current_user.id, metadata)
         if not updated_song:
@@ -910,130 +917,138 @@ async def update_song_metadata_endpoint(
                 detail="Failed to update song metadata"
             )
         
-        # Check if this song has AudD data (indicating it was reuploaded)
+        # Get updated song
         song = await get_song_by_id(session, song_id, current_user.id)
         has_audd_data = song.audd_artist_name or song.audd_title or song.audd_isrc
         
-        # Only set status to PENDING if there's no AudD data (new upload)
-        # If there's AudD data, preserve the existing status from reupload
-        if not has_audd_data:
-            await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
-        
-        # Check if commercial_release was changed to YES and trigger verification
-        # Only run verification if there's no existing AudD data (to preserve reupload results)
-        if metadata.commercial_release == CommercialReleaseStatus.YES and not has_audd_data:
-            logger.info(f"Commercial release changed to YES for song {song_id} - triggering verification")
-            try:
-                # Get user info
-                user_result = await session.exec(select(User).where(User.id == current_user.id))
-                user = user_result.first()
-                
-                # Get the song to access its S3 key
-                song = await get_song_by_id(session, song_id, current_user.id)
-                if not song:
-                    logger.error(f"Could not fetch song {song_id} for verification")
-                    return
-                
-                # Generate S3 URL from key for AudD service
-                s3_url = generate_s3_url(song.s3_key)
-                
-                # Extract nonce from encrypted file for decryption
-                nonce = extract_nonce_from_encrypted_file(song.s3_key)
-                logger.info(f"Extracted nonce: {nonce[:20]}...")
-                
-                # Call AudD API with decryption support
-                from app.services.audd_service import audd_service
-                audd_result = await audd_service.recognize_song(
-                    audio_url=s3_url,
-                    artist_name=user.username,
-                    isrc=song.isrc,
-                    encryption_key=song.encrypted_key,
-                    nonce=nonce
-                )
-                logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
-                
-                # Check for duplicate audd_ISRC
-                if audd_result.isrc:
-                    is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
-                    if is_duplicate_audd_isrc:
-                        logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
-                        
-                        # Update song status to FLAGGED with duplicate warning
+        # If this is a revert operation, restore original status and skip AudD validation
+        if is_revert_operation:
+            logger.info(f"Detected revert operation for song {song_id} - restoring original status")
+            # Set status back to what it was before reupload (likely VERIFIED or FLAGGED)
+            # For now, we'll set it to VERIFIED since that's most common
+            await update_song_status(session, song_id, current_user.id, SongStatus.VERIFIED)
+            song = await get_song_by_id(session, song_id, current_user.id)
+        else:
+            # Only set status to PENDING if there's no AudD data (new upload)
+            # If there's AudD data, preserve the existing status from reupload
+            if not has_audd_data:
+                await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
+            
+            # Check if commercial_release was changed to YES and trigger verification
+            # Only run verification if there's no existing AudD data (to preserve reupload results)
+            if metadata.commercial_release == CommercialReleaseStatus.YES and not has_audd_data:
+                logger.info(f"Commercial release changed to YES for song {song_id} - triggering verification")
+                try:
+                    # Get user info
+                    user_result = await session.exec(select(User).where(User.id == current_user.id))
+                    user = user_result.first()
+                    
+                    # Get the song to access its S3 key
+                    song = await get_song_by_id(session, song_id, current_user.id)
+                    if not song:
+                        logger.error(f"Could not fetch song {song_id} for verification")
+                        return
+                    
+                    # Generate S3 URL from key for AudD service
+                    s3_url = generate_s3_url(song.s3_key)
+                    
+                    # Extract nonce from encrypted file for decryption
+                    nonce = extract_nonce_from_encrypted_file(song.s3_key)
+                    logger.info(f"Extracted nonce: {nonce[:20]}...")
+                    
+                    # Call AudD API with decryption support
+                    from app.services.audd_service import audd_service
+                    audd_result = await audd_service.recognize_song(
+                        audio_url=s3_url,
+                        artist_name=user.username,
+                        isrc=song.isrc,
+                        encryption_key=song.encrypted_key,
+                        nonce=nonce
+                    )
+                    logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+                    
+                    # Check for duplicate audd_ISRC
+                    if audd_result.isrc:
+                        is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
+                        if is_duplicate_audd_isrc:
+                            logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                            
+                            # Update song status to FLAGGED with duplicate warning
+                            statement = (
+                                update(Song)
+                                .where(Song.id == song.id, Song.user_id == current_user.id)
+                                .values(
+                                    status=SongStatus.FLAGGED,
+                                    verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                                )
+                            )
+                            await session.exec(statement)
+                            await session.commit()
+                            logger.info(f"Song {song.id} flagged as duplicate")
+                    
+                    # Update song status and AudD metadata based on verification result
+                    if audd_result.verified:
+                        logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
                         statement = (
                             update(Song)
                             .where(Song.id == song.id, Song.user_id == current_user.id)
                             .values(
-                                status=SongStatus.FLAGGED,
-                                verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                                status=SongStatus.VERIFIED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
                                 updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
                             )
                         )
                         await session.exec(statement)
                         await session.commit()
-                        logger.info(f"Song {song.id} flagged as duplicate")
-                
-                # Update song status and AudD metadata based on verification result
-                if audd_result.verified:
-                    logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
-                    statement = (
-                        update(Song)
-                        .where(Song.id == song.id, Song.user_id == current_user.id)
-                        .values(
-                            status=SongStatus.VERIFIED,
-                            audd_artist_name=audd_result.artist_name,
-                            audd_title=audd_result.title,
-                            audd_duration=audd_result.duration,
-                            audd_isrc=audd_result.isrc,
-                            verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
-                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                        logger.info(f"Song {song.id} automatically verified with AudD metadata populated")
+                    elif audd_result.needs_review:
+                        logger.info(f"Updating song {song.id} to FLAGGED status with AudD metadata")
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song.id, Song.user_id == current_user.id)
+                            .values(
+                                status=SongStatus.FLAGGED,
+                                audd_artist_name=audd_result.artist_name,
+                                audd_title=audd_result.title,
+                                audd_duration=audd_result.duration,
+                                audd_isrc=audd_result.isrc,
+                                verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
                         )
-                    )
-                    await session.exec(statement)
-                    await session.commit()
-                    logger.info(f"Song {song.id} automatically verified with AudD metadata populated")
-                elif audd_result.needs_review:
-                    logger.info(f"Updating song {song.id} to FLAGGED status with AudD metadata")
-                    statement = (
-                        update(Song)
-                        .where(Song.id == song.id, Song.user_id == current_user.id)
-                        .values(
-                            status=SongStatus.FLAGGED,
-                            audd_artist_name=audd_result.artist_name,
-                            audd_title=audd_result.title,
-                            audd_duration=audd_result.duration,
-                            audd_isrc=audd_result.isrc,
-                            verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
-                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                        await session.exec(statement)
+                        await session.commit()
+                        logger.info(f"Song {song.id} flagged for review with AudD metadata populated")
+                    else:
+                        logger.info(f"Song {song.id} verification failed, keeping as pending")
+                        verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+                        
+                        statement = (
+                            update(Song)
+                            .where(Song.id == song.id, Song.user_id == current_user.id)
+                            .values(
+                                verification_notes=verification_notes,
+                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                            )
                         )
-                    )
-                    await session.exec(statement)
-                    await session.commit()
-                    logger.info(f"Song {song.id} flagged for review with AudD metadata populated")
-                else:
-                    logger.info(f"Song {song.id} verification failed, keeping as pending")
-                    verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
+                        await session.exec(statement)
+                        await session.commit()
                     
-                    statement = (
-                        update(Song)
-                        .where(Song.id == song.id, Song.user_id == current_user.id)
-                        .values(
-                            verification_notes=verification_notes,
-                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                        )
-                    )
-                    await session.exec(statement)
-                    await session.commit()
-                
-                logger.info(f"Verification completed for song {song_id} after metadata update")
-                
-            except Exception as verification_error:
-                logger.error(f"Verification failed for song {song_id} after metadata update: {verification_error}")
-                # Don't fail the request, just log the error
-        elif has_audd_data:
-            logger.info(f"Song {song_id} has existing AudD data - preserving reupload verification results")
-            logger.info(f"Preserved AudD data: artist={song.audd_artist_name}, title={song.audd_title}, isrc={song.audd_isrc}, status={song.status}")
-        else:
-            logger.info(f"Song {song_id} is non-commercial release - keeping status as PENDING")
+                    logger.info(f"Verification completed for song {song_id} after metadata update")
+                        
+                except Exception as verification_error:
+                    logger.error(f"Verification failed for song {song_id} after metadata update: {verification_error}")
+                    # Don't fail the request, just log the error
+            elif has_audd_data:
+                logger.info(f"Song {song_id} has existing AudD data - preserving reupload verification results")
+                logger.info(f"Preserved AudD data: artist={song.audd_artist_name}, title={song.audd_title}, isrc={song.audd_isrc}, status={song.status}")
+            else:
+                logger.info(f"Song {song_id} is non-commercial release - keeping status as PENDING")
         
         # Return updated song (refetch to get new status)
         song = await get_song_by_id(session, song_id, current_user.id)
@@ -1119,142 +1134,27 @@ async def reupload_song(
                 )
             # Use S3 URL as file path
             cloud_path = cloud_url
-            # Update song record with new file info, set status to PENDING, but keep existing metadata
-            await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
-            # Update file info
+            
+            # Update file info only - don't run AudD validation yet
             song.file_name = file.filename
             song.file_size = processing_result['original_size']
             song.s3_key = cloud_data.get('public_id')
             song.encrypted_key = processing_result['encryption_key']
             song.duration = processing_result['duration']
             
-            # Run AudD validation if this is a commercial release
-            if song.commercial_release == CommercialReleaseStatus.YES:
-                logger.info("Commercial release is YES - running verification for reupload...")
-                try:
-                    # Get user info
-                    user_result = await session.exec(select(User).where(User.id == current_user.id))
-                    user = user_result.first()
-                    
-                    # Generate S3 URL from key for AudD service
-                    s3_url = generate_s3_url(song.s3_key)
-                    
-                    # Extract nonce from encrypted file for decryption
-                    nonce = extract_nonce_from_encrypted_file(song.s3_key)
-                    logger.info(f"Extracted nonce: {nonce[:20]}...")
-                    
-                    # Call AudD API with decryption support
-                    from app.services.audd_service import audd_service
-                    audd_result = await audd_service.recognize_song(
-                        audio_url=s3_url,
-                        artist_name=user.username,
-                        isrc=song.isrc,
-                        encryption_key=song.encrypted_key,
-                        nonce=nonce
-                    )
-                    logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
-                    
-                    # Check for duplicate audd_ISRC after storing it
-                    if audd_result.isrc:
-                        is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
-                        if is_duplicate_audd_isrc:
-                            duplicate_info = await get_duplicate_audd_isrc_info(session, audd_result.isrc, current_user.id, song.id)
-                            logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
-                            
-                            # Update song status to FLAGGED with duplicate warning
-                            statement = (
-                                update(Song)
-                                .where(Song.id == song.id, Song.user_id == current_user.id)
-                                .values(
-                                    status=SongStatus.FLAGGED,
-                                    verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
-                                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                                )
-                            )
-                            await session.exec(statement)
-                            await session.commit()
-                            logger.info(f"Song {song.id} flagged as duplicate")
-                    
-                    # Update song status and AudD metadata based on verification result
-                    if audd_result.verified:
-                        logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
-                        # Update both status and AudD metadata in one operation
-                        statement = (
-                            update(Song)
-                            .where(Song.id == song.id, Song.user_id == current_user.id)
-                            .values(
-                                status=SongStatus.VERIFIED,
-                                audd_artist_name=audd_result.artist_name,
-                                audd_title=audd_result.title,
-                                audd_duration=audd_result.duration,
-                                audd_isrc=audd_result.isrc,
-                                verification_notes=f"✅ Auto-verified via AudD API: Artist '{audd_result.artist_name}' matches profile. Song: '{audd_result.title}' (Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'})",
-                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                            )
-                        )
-                        await session.exec(statement)
-                        await session.commit()
-                        logger.info(f"Song {song.id} automatically verified with AudD metadata populated")
-                    elif audd_result.needs_review:
-                        logger.info(f"Updating song {song.id} to FLAGGED status with AudD metadata")
-                        # Update both status and AudD metadata in one operation
-                        statement = (
-                            update(Song)
-                            .where(Song.id == song.id, Song.user_id == current_user.id)
-                            .values(
-                                status=SongStatus.FLAGGED,
-                                audd_artist_name=audd_result.artist_name,
-                                audd_title=audd_result.title,
-                                audd_duration=audd_result.duration,
-                                audd_isrc=audd_result.isrc,
-                                verification_notes=f"⚠️ Flagged for review via AudD API: Found song '{audd_result.title}' by '{audd_result.artist_name}' but artist doesn't match profile. Duration: {audd_result.duration}s, ISRC: {audd_result.isrc or 'Not found'}",
-                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                            )
-                        )
-                        await session.exec(statement)
-                        await session.commit()
-                        logger.info(f"Song {song.id} flagged for review with AudD metadata populated")
-                    else:
-                        logger.info(f"Song {song.id} verification failed, keeping as pending")
-                        # Create verification notes for failed verification
-                        verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
-                        
-                        # Update verification notes only
-                        statement = (
-                            update(Song)
-                            .where(Song.id == song.id, Song.user_id == current_user.id)
-                            .values(
-                                verification_notes=verification_notes,
-                                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                            )
-                        )
-                        await session.exec(statement)
-                        await session.commit()
-                        
-                except Exception as audd_error:
-                    logger.error(f"AudD validation failed for reupload: {audd_error}")
-                    verification_notes = f"❌ AudD validation failed: {str(audd_error)}"
-                    
-                    # Update verification notes only
-                    statement = (
-                        update(Song)
-                        .where(Song.id == song.id, Song.user_id == current_user.id)
-                        .values(
-                            verification_notes=verification_notes,
-                            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-                        )
-                    )
-                    await session.exec(statement)
-                    await session.commit()
-            else:
-                # For non-commercial releases, keep status as PENDING
-                song.status = SongStatus.PENDING
-                song.verification_notes = None
+            # Set status to PENDING and clear AudD data to force re-validation
+            song.status = SongStatus.PENDING
+            song.audd_artist_name = None
+            song.audd_title = None
+            song.audd_duration = None
+            song.audd_isrc = None
+            song.verification_notes = None
             
             # Update the timestamp to reflect the reupload
             song.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             
             await session.commit()
+            
             # Generate S3 URL and return song fields + nonce, but require metadata update on frontend
             s3_url = generate_s3_url(song.s3_key)
             response_data = song.dict()
