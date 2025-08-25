@@ -6,15 +6,13 @@ export const SecurityWarning: React.FC = () => {
 
   if (securityLevel === 'secure') {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
-        <div className="flex items-center gap-2">
-          <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-            <path fillRule="evenodd" d="M10 1L5 6v4c0 5.55 3.84 9.74 9 9.74s9-4.19 9-9.74V6l-5-5zM8.5 8.5L7 10l3 3 5-5-1.5-1.5L10 10l-1.5-1.5z" clipRule="evenodd" />
-          </svg>
-          <span className="text-sm font-medium text-green-800">
-            🔒 Secure Connection - Data transmission is encrypted
-          </span>
-        </div>
+      <div className="flex items-center gap-1.5 bg-white/95 backdrop-blur-sm rounded-full px-2.5 py-1.5 shadow-lg border border-gray-300/80 relative z-50">
+        <svg className="w-3 h-3 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
+          <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
+        </svg>
+        <span className="text-xs text-gray-500 font-medium">
+          Secure
+        </span>
       </div>
     );
   }
