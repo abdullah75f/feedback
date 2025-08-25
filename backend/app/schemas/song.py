@@ -24,13 +24,13 @@ class SongUploadRequest(BaseModel):
 
 class SongMetadataUpdate(BaseModel):
     title: Optional[str] = Field(None, max_length=255)
-    isrc: Optional[str] = Field(None, max_length=12)
+    isrc: Optional[str] = Field(None, max_length=15)  # Allow for hyphens in ISRC format
     commercial_release: Optional[CommercialReleaseStatus] = None
 
     @validator('title')
     def validate_title(cls, v):
         if v is not None:
-            v = v.upper()
+            v = v.strip()
             if len(v) > 255:
                 raise ValueError('Title must not exceed 255 characters')
             return v
@@ -38,18 +38,16 @@ class SongMetadataUpdate(BaseModel):
 
     @validator('isrc')
     def validate_isrc(cls, v):
-        if v is not None:
+        if v is not None and v.strip():
             # Remove hyphens and spaces for validation
             cleaned = v.replace('-', '').replace(' ', '').upper()
-            if len(cleaned) > 12:
-                raise ValueError('ISRC must not exceed 12 characters')
             # Basic ISRC validation: 2 letters + 3 alphanumeric + 2 digits + 5 alphanumeric
             if not (len(cleaned) == 12 and cleaned[:2].isalpha() and cleaned[2:5].isalnum() and
                    cleaned[5:7].isdigit() and cleaned[7:].isalnum()):
                 raise ValueError('Invalid ISRC format. Expected: CC-XXX-YY-NNNNN')
-            # Return cleaned format
-            return cleaned
-        return v
+            # Return the original formatted string (with hyphens) for storage
+            return v.strip().upper()
+        return None  # Return None for empty/whitespace ISRC
 
     @validator('commercial_release', pre=True)
     def validate_commercial_release(cls, v):

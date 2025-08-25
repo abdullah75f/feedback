@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { Song } from '../../../types/song';
 import { SongStatus, CommercialReleaseStatus } from '../../../types/song';
 import { getSongs, deleteSong, updateSongMetadata, reuploadSong } from '../../../api/api';
+import { SongMetadataForm } from './SongMetadataForm';
 
 interface SongsListProps {
   onEditSong: (song: Song) => void;
@@ -304,26 +305,102 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [reuploadSongState, setReuploadSongState] = useState<Song | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editSong, setEditSong] = useState<Song | null>(null);
+  const [showReuploadMetadataForm, setShowReuploadMetadataForm] = useState(false);
+  const [reuploadedSongData, setReuploadedSongData] = useState<any>(null);
+  const [originalSongData, setOriginalSongData] = useState<Song | null>(null);
+  const [isReuploading, setIsReuploading] = useState(false);
 
   const handleReupload = (song: Song) => {
     setReuploadSongState(song);
+    setOriginalSongData(song); // Store original song data
     document.getElementById('reupload-input')?.click();
   };
 
   const handleReuploadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     if (!reuploadSongState || !event.target.files?.[0]) return;
     const file = event.target.files[0];
-    // Call backend re-upload endpoint
-    const result = await reuploadSong(reuploadSongState.id, file);
-    if (result.ok) {
-      setEditSong(reuploadSongState);
-      setShowEditModal(true);
-      onRefresh();
-    } else {
-      alert('Failed to re-upload song');
+    
+    setIsReuploading(true);
+    try {
+      // Call backend re-upload endpoint
+      const result = await reuploadSong(reuploadSongState.id, file);
+      if (result.ok) {
+        // Store the reuploaded song data and show metadata form
+        setReuploadedSongData(result.data);
+        setShowReuploadMetadataForm(true);
+        // Don't refresh the songs list yet - wait for metadata submission
+      } else {
+        console.error('Reupload failed:', result.data);
+        alert(`Failed to re-upload song: ${result.data?.detail || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Reupload error:', error);
+      alert('Failed to re-upload song. Please try again.');
+    } finally {
+      setIsReuploading(false);
+      setReuploadSongState(null);
+      event.target.value = '';
     }
-    setReuploadSongState(null);
-    event.target.value = '';
+  };
+
+  const handleReuploadMetadataSubmit = async (metadata: {
+    title: string;
+    isrc?: string;
+    commercial_release: any;
+  }, clearISRC: () => void) => {
+    if (!reuploadedSongData) return;
+    
+    try {
+      // Debug: Log what we're sending
+      console.log('Sending metadata update:', metadata);
+      console.log('Song ID:', reuploadedSongData.id);
+      
+      // Update the song metadata
+      const result = await updateSongMetadata(reuploadedSongData.id, metadata);
+      if (result.ok) {
+        setShowReuploadMetadataForm(false);
+        setReuploadedSongData(null);
+        setOriginalSongData(null);
+        onRefresh(); // Refresh to show updated data
+        clearISRC();
+      } else {
+        console.error('Metadata update failed:', result.data);
+        alert(`Failed to update song metadata: ${result.data?.detail || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Metadata update error:', error);
+      alert('Failed to update song metadata. Please try again.');
+    }
+  };
+
+  const handleReuploadMetadataCancel = async () => {
+    if (reuploadedSongData && originalSongData) {
+      try {
+        // Revert the song back to its original state
+        console.log('Reverting song to original state:', originalSongData);
+        
+        // Update the song back to its original metadata
+        const revertResult = await updateSongMetadata(reuploadedSongData.id, {
+          title: originalSongData.title,
+          isrc: originalSongData.isrc,
+          commercial_release: originalSongData.commercial_release
+        });
+        
+        if (revertResult.ok) {
+          console.log('Successfully reverted song to original state');
+        } else {
+          console.error('Failed to revert song:', revertResult);
+        }
+      } catch (error) {
+        console.error('Error reverting song:', error);
+      }
+    }
+    
+    setShowReuploadMetadataForm(false);
+    setReuploadedSongData(null);
+    setOriginalSongData(null);
+    // Refresh to show the reverted state
+    onRefresh();
   };
 
   return (
@@ -466,7 +543,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                        
                        {/* Dropdown menu */}
                        {openMenu === song.id && (
-                         <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-lg shadow-xl border border-gray-200 z-10 transform opacity-100 scale-100 transition-all duration-200">
+                         <div className="absolute right-0 bottom-full mb-2 w-52 bg-white rounded-lg shadow-xl border border-gray-200 z-50 transform opacity-100 scale-100 transition-all duration-200">
                            <div className="py-2">
                              <div className="px-3 py-2 border-b border-gray-100">
                                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Actions</p>
@@ -619,6 +696,38 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         onClose={() => setShowEditModal(false)}
         onSave={onRefresh}
       />
+
+      {/* Reupload Metadata Form Modal */}
+      {showReuploadMetadataForm && reuploadedSongData && (
+        <div className="fixed inset-0 bg-white bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+              Update Song Metadata
+            </h3>
+            <SongMetadataForm
+              onSubmit={handleReuploadMetadataSubmit}
+              onCancel={handleReuploadMetadataCancel}
+              initialTitle={reuploadedSongData.title || ''}
+              isLoading={isReuploading}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Reupload Loading Overlay */}
+      {isReuploading && (
+        <div className="fixed inset-0 bg-white bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 text-center shadow-xl">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              Reuploading Song...
+            </h3>
+            <p className="text-gray-600">
+              Please wait while we process your new audio file.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }; 
