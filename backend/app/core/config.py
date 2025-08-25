@@ -61,6 +61,9 @@ class Settings:
     # AudD API Configuration
     AUDD_API_KEY: Optional[str] = os.getenv("AUDD_API_KEY")
     
+    # Google Places API Configuration
+    GOOGLE_PLACES_API_KEY: Optional[str] = os.getenv("GOOGLE_PLACES_API_KEY")
+    
     CORS_ORIGINS: list = ["*"]
 
 settings = Settings() 

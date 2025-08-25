@@ -1,165 +1,97 @@
 import httpx
 from typing import Optional, Dict, Any
-import os
+from ..core.config import settings
 from ..schemas.performance import VenueLookupResponse
 
 class VenueService:
     
     def __init__(self):
-        # Foursquare API configuration
-        self.foursquare_api_key = os.getenv("FOURSQUARE_API_KEY", "fsq3/G30XXRAPAYB2YGSKQJN300TZ1JL0YV3Z0D1T2GMAK0P44YRI")
-        self.foursquare_base_url = "https://api.foursquare.com/v3"
-        
-        # BigDataCloud API (fallback)
-        self.bigdatacloud_base_url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
+        # Google Places API configuration - lazy load
+        self._google_api_key = None
+        self.google_places_url = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
+    
+    @property
+    def google_api_key(self):
+        """Lazy load the Google API key when needed"""
+        if self._google_api_key is None:
+            self._google_api_key = settings.GOOGLE_PLACES_API_KEY
+            if not self._google_api_key:
+                raise ValueError("GOOGLE_PLACES_API_KEY environment variable is required")
+        return self._google_api_key
     
     async def lookup_venue(self, lat: float, lng: float) -> Optional[VenueLookupResponse]:
-        """Lookup venue information using Foursquare API with BigDataCloud fallback"""
+        """Lookup venue information using Google Places API"""
         
-        # Try Foursquare API first
-        venue_data = await self._lookup_with_foursquare(lat, lng)
-        if venue_data:
-            return venue_data
-        
-        # Fallback to BigDataCloud
-        venue_data = await self._lookup_with_bigdatacloud(lat, lng)
+        # Use Google Places API
+        venue_data = await self._lookup_with_google_places(lat, lng)
         if venue_data:
             return venue_data
         
         return None
     
-    async def _lookup_with_foursquare(self, lat: float, lng: float) -> Optional[VenueLookupResponse]:
-        """Lookup venue using Foursquare Places API"""
+    async def _lookup_with_google_places(self, lat: float, lng: float) -> Optional[VenueLookupResponse]:
+        """Lookup venue using Google Places API"""
         try:
-            # Check if API key is configured
-            if not self.foursquare_api_key or self.foursquare_api_key == "fsq3/your_api_key_here":
-                print("⚠️ Foursquare API key not configured, skipping...")
-                return None
-            
             async with httpx.AsyncClient() as client:
                 response = await client.get(
-                    f"{self.foursquare_base_url}/places/nearby",
+                    self.google_places_url,
                     params={
-                        "ll": f"{lat},{lng}",
-                        "radius": 100,
-                        "categories": "13000,13002,13003,13004,13005",  # Music venues, bars, etc.
-                        "limit": 5
-                    },
-                    headers={
-                        "Authorization": self.foursquare_api_key,
-                        "Accept": "application/json"
+                        "location": f"{lat},{lng}",
+                        "radius": 100,  # 100 meters radius
+                        "type": "establishment",  # Look for businesses/venues
+                        "key": self.google_api_key
                     },
                     timeout=10.0
                 )
                 
                 if response.status_code == 200:
                     data = response.json()
+                    
+                    # Check for API errors
+                    if data.get("status") != "OK" and data.get("status") != "ZERO_RESULTS":
+                        print(f"❌ Google Places API error: {data.get('status')} - {data.get('error_message', 'Unknown error')}")
+                        return None
                     
                     if data.get("results") and len(data["results"]) > 0:
                         venue = data["results"][0]  # Get the closest venue
                         
                         return VenueLookupResponse(
-                            name=venue["name"],
-                            address=self._format_foursquare_address(venue),
-                            lat=lat,
-                            lng=lng,
-                            country=venue.get("location", {}).get("country")
+                            name=venue.get("name", ""),
+                            address=venue.get("vicinity", ""),
+                            lat=venue.get("geometry", {}).get("location", {}).get("lat", lat),
+                            lng=venue.get("geometry", {}).get("location", {}).get("lng", lng),
+                            country=self._extract_country_from_google_venue(venue)
                         )
                 
                 return None
                 
         except Exception as e:
-            print(f"❌ Foursquare lookup failed: {e}")
+            print(f"❌ Google Places lookup failed: {e}")
             return None
     
-    async def _lookup_with_bigdatacloud(self, lat: float, lng: float) -> Optional[VenueLookupResponse]:
-        """Lookup venue using BigDataCloud API (fallback)"""
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    self.bigdatacloud_base_url,
-                    params={
-                        "latitude": lat,
-                        "longitude": lng,
-                        "localityLanguage": "en"
-                    },
-                    timeout=10.0
-                )
-                
-                if response.status_code == 200:
-                    data = response.json()
-                    
-                    # Extract venue information
-                    venue_name = self._extract_venue_name(data)
-                    address = self._extract_address(data)
-                    
-                    if venue_name:
-                        return VenueLookupResponse(
-                            name=venue_name,
-                            address=address,
-                            lat=lat,
-                            lng=lng,
-                            country=data.get("countryName")
-                        )
-                    
-                    # Fallback: use locality and country
-                    if data.get("locality") and data.get("countryName"):
-                        return VenueLookupResponse(
-                            name=f"{data['locality']}, {data['countryName']}",
-                            address=address,
-                            lat=lat,
-                            lng=lng,
-                            country=data.get("countryName")
-                        )
-                
-                return None
-                
-        except Exception as e:
-            print(f"❌ BigDataCloud lookup failed: {e}")
-            return None
-    
-    def _format_foursquare_address(self, venue: Dict[str, Any]) -> str:
-        """Format Foursquare venue address"""
-        parts = []
+    def _extract_country_from_google_venue(self, venue: Dict[str, Any]) -> Optional[str]:
+        """Extract country from Google Places venue data"""
+        # Try to get country from address components if available
+        if venue.get("plus_code") and venue["plus_code"].get("compound_code"):
+            # Parse compound code which often includes country
+            compound_code = venue["plus_code"]["compound_code"]
+            parts = compound_code.split()
+            if len(parts) > 1:
+                return parts[-1]  # Last part is usually country
         
-        location = venue.get("location", {})
-        if location.get("address"):
-            parts.append(location["address"])
-        if location.get("city"):
-            parts.append(location["city"])
-        if location.get("state"):
-            parts.append(location["state"])
-        if location.get("country"):
-            parts.append(location["country"])
-        
-        return ", ".join(parts) if parts else "Address not available"
-    
-    def _extract_venue_name(self, data: Dict[str, Any]) -> Optional[str]:
-        """Extract venue name from BigDataCloud response"""
-        possible_venue_fields = [
-            data.get("venue"),
-            data.get("building"),
-            data.get("amenity"),
-            data.get("landmark"),
-            data.get("neighbourhood"),
-            data.get("suburb")
-        ]
-        
-        for field in possible_venue_fields:
-            if field and isinstance(field, str) and field.strip():
-                return field.strip()
+        # Fallback: try to extract from vicinity
+        vicinity = venue.get("vicinity", "")
+        if vicinity:
+            # Look for common country patterns in vicinity
+            import re
+            country_patterns = [
+                r',\s*([A-Z]{2})$',  # Two-letter country codes
+                r',\s*([A-Z][a-z]+)$'  # Country names
+            ]
+            
+            for pattern in country_patterns:
+                match = re.search(pattern, vicinity)
+                if match:
+                    return match.group(1)
         
         return None
-    
-    def _extract_address(self, data: Dict[str, Any]) -> str:
-        """Extract formatted address from BigDataCloud response"""
-        parts = []
-        
-        if data.get("street"):
-            parts.append(data["street"])
-        if data.get("city"):
-            parts.append(data["city"])
-        if data.get("countryName"):
-            parts.append(data["countryName"])
-        
-        return ", ".join(parts) if parts else "Address not available"

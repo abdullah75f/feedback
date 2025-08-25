@@ -53,12 +53,20 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
     
-    # Check if user is active
+    # Check if user is active (includes deleted accounts)
     if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Inactive user"
-        )
+        # Check if this is a deleted account by looking for deletion markers
+        if (user.email.startswith("ANON_") or user.username.startswith("ANON_") or 
+            user.email.startswith("DELETED_") or user.username.startswith("DELETED_")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account has been permanently deleted. Authentication revoked."
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is inactive. Authentication revoked."
+            )
     
     return user
 
