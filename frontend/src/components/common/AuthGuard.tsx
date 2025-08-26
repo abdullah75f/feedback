@@ -21,7 +21,7 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
 
         // Add timeout to prevent infinite loading
         const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Validation timeout')), 10000)
+          setTimeout(() => reject(new Error('Validation timeout')), 15000)
         );
 
         // Validate account status to check if user still exists

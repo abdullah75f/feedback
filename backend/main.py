@@ -2,7 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import SQLModel
 from contextlib import asynccontextmanager
+import logging
 from app.db.database import engine
+
+logger = logging.getLogger(__name__)
 from app.models.user import User
 from app.models.song import Song
 from app.models.performance import Performance
@@ -21,11 +24,11 @@ async def create_db_and_tables():
 async def lifespan(app: FastAPI):
 
     await create_db_and_tables()
-    print("Connected to database and created tables")
+    logger.info("Connected to database and created tables")
     
     yield
     
-    print("Disconnected from database")
+    logger.info("Disconnected from database")
 
 app = FastAPI(
     title="Feedback - Song Identification API",

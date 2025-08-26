@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import type { Song } from '../../../types/song';
 import { SongStatus, CommercialReleaseStatus } from '../../../types/song';
-import { getSongs, deleteSong, updateSongMetadata, reuploadSong } from '../../../api/api';
+import { 
+  getSongs, 
+  deleteSong, 
+  updateSongMetadata, 
+  reuploadSong, 
+  revertSongAfterReupload 
+} from '../../../api/api';
 import { SongMetadataForm } from './SongMetadataForm';
 
 interface SongsListProps {
@@ -158,6 +164,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
+  const [deletingSongId, setDeletingSongId] = useState<string | null>(null);
   const isMobile = useIsMobile();
 
   const loadSongs = async () => {
@@ -207,6 +214,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const handleDelete = async (songId: string) => {
     if (window.confirm('Are you sure you want to delete this song? This action cannot be undone.')) {
       try {
+        setDeletingSongId(songId);
         const response = await deleteSong(songId);
         if (response.ok) {
           onRefresh();
@@ -217,18 +225,16 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       } catch (error) {
         console.error('Error deleting song:', error);
         alert('Error deleting song');
+      } finally {
+        setDeletingSongId(null);
       }
     }
   };
 
   const handlePlay = async (song: Song & { nonce?: string }) => {
     try {
-      console.log('handlePlay called for song:', song);
-      
       // Use our backend endpoint to stream the decrypted audio
       const token = localStorage.getItem('access_token');
-      console.log('Using token:', token ? token.substring(0, 20) + '...' : 'null');
-      console.log('Full token:', token);
       
       const response = await fetch(`/api/v1/songs/${song.id}/audio`, {
         method: 'GET',
@@ -237,17 +243,12 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         },
       });
       
-      console.log('Response status:', response.status);
-      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
-      
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       
       // Get the audio blob
       const audioBlob = await response.blob();
-      console.log('Audio blob size:', audioBlob.size, 'bytes');
-      console.log('Audio blob type:', audioBlob.type);
       
       // Create a URL for the blob
       const audioUrl = URL.createObjectURL(audioBlob);
@@ -257,7 +258,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       // Reset duration
       setAudioDuration(0);
       
-      console.log('Audio loaded successfully from backend endpoint');
+      // Audio loaded successfully
     } catch (err: any) {
       console.error('Playback error:', err);
       alert('Failed to play audio: ' + (err.message || err));
@@ -308,6 +309,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const [showReuploadMetadataForm, setShowReuploadMetadataForm] = useState(false);
   const [reuploadedSongData, setReuploadedSongData] = useState<any>(null);
   const [originalSongData, setOriginalSongData] = useState<Song | null>(null);
+  const [originalFileInfo, setOriginalFileInfo] = useState<any>(null);
   const [isReuploading, setIsReuploading] = useState(false);
 
   const handleReupload = (song: Song) => {
@@ -327,6 +329,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       if (result.ok) {
         // Store the reuploaded song data and show metadata form
         setReuploadedSongData(result.data);
+        setOriginalFileInfo(result.data.original_file_info); // Store original file info
         setShowReuploadMetadataForm(true);
         // Don't refresh the songs list yet - wait for metadata submission
       } else {
@@ -351,9 +354,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
     if (!reuploadedSongData) return;
     
     try {
-      // Debug: Log what we're sending
-      console.log('Sending metadata update:', metadata);
-      console.log('Song ID:', reuploadedSongData.id);
+
       
       // Update the song metadata
       const result = await updateSongMetadata(reuploadedSongData.id, metadata);
@@ -376,29 +377,32 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   const handleReuploadMetadataCancel = async () => {
     if (reuploadedSongData && originalSongData) {
       try {
-        // Revert the song back to its original state
-        console.log('Reverting song to original state:', originalSongData);
+        // Combine original song data with original file info for complete revert
+        const completeOriginalData = {
+          ...originalSongData,
+          ...originalFileInfo
+        };
         
-        // Update the song back to its original metadata
-        const revertResult = await updateSongMetadata(reuploadedSongData.id, {
-          title: originalSongData.title,
-          isrc: originalSongData.isrc,
-          commercial_release: originalSongData.commercial_release
-        });
+        // Revert the song back to its original state by calling the backend
+        const revertResult = await revertSongAfterReupload(reuploadedSongData.id, completeOriginalData);
         
         if (revertResult.ok) {
+          // Successfully reverted - the backend will handle restoring AudD data
           console.log('Successfully reverted song to original state');
         } else {
           console.error('Failed to revert song:', revertResult);
+          alert('Failed to revert song to original state. Please refresh the page.');
         }
       } catch (error) {
         console.error('Error reverting song:', error);
+        alert('Error reverting song to original state. Please refresh the page.');
       }
     }
     
     setShowReuploadMetadataForm(false);
     setReuploadedSongData(null);
     setOriginalSongData(null);
+    setOriginalFileInfo(null);
     // Refresh to show the reverted state
     onRefresh();
   };
@@ -583,12 +587,25 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                                  handleDelete(song.id);
                                  setOpenMenu(null);
                                }}
-                               className="flex items-center w-full px-4 py-3 text-sm text-red-600 hover:bg-red-50 transition-all duration-150 group"
+                               disabled={deletingSongId === song.id}
+                               className="flex items-center w-full px-4 py-3 text-sm text-red-600 hover:bg-red-50 transition-all duration-150 group disabled:opacity-50 disabled:cursor-not-allowed"
                              >
-                               <svg className="w-4 h-4 mr-3 text-red-400 group-hover:text-red-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                               </svg>
-                               <span className="font-medium">Delete Song</span>
+                               {deletingSongId === song.id ? (
+                                 <>
+                                   <svg className="animate-spin w-4 h-4 mr-3 text-red-400" fill="none" viewBox="0 0 24 24">
+                                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                   </svg>
+                                   <span className="font-medium">Deleting...</span>
+                                 </>
+                               ) : (
+                                 <>
+                                   <svg className="w-4 h-4 mr-3 text-red-400 group-hover:text-red-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                   </svg>
+                                   <span className="font-medium">Delete Song</span>
+                                 </>
+                               )}
                              </button>
                            </div>
                          </div>
@@ -636,7 +653,6 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                       className="w-full"
                       onLoadedMetadata={(e) => {
                         const audio = e.target as HTMLAudioElement;
-                        console.log('Audio loaded, duration:', audio.duration);
                         setAudioDuration(audio.duration);
                       }}
                       onError={(e) => {

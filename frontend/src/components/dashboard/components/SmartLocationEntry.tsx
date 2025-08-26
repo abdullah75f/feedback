@@ -119,8 +119,8 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
                 return {
                   name: cityName,
                   country: countryName,
-                  latitude: place.geometry?.location?.lat || 0,
-                  longitude: place.geometry?.location?.lng || 0,
+                  latitude: place.latitude || 0,
+                  longitude: place.longitude || 0,
                   display_name: `${cityName}${countryName ? ', ' + countryName : ''}`,
                   type: 'country_city' as const
                 };
@@ -131,91 +131,57 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
           }
         }
       } catch (placesError) {
-        console.log('Google Places API failed, trying alternative...');
+        console.error('Google Places API error:', placesError);
       }
 
-      // Fallback: Use GeoNames API if Google Places didn't work
-      if (locations.length < 3) {
+      // If no results from Google Places, try a broader search
+      if (locations.length === 0) {
         try {
-          const geoNamesResponse = await fetch(
-            `https://secure.geonames.org/searchJSON?q=${encodeURIComponent(query)}&maxRows=5&username=demo&style=full`
+          const broaderResponse = await fetch(
+            `/api/v1/places/search?query=${encodeURIComponent(query + ' city')}`
           );
           
-          if (geoNamesResponse.ok) {
-            const geoData = await geoNamesResponse.json();
-            if (geoData.geonames) {
-              const geoLocations = geoData.geonames
-                .filter((place: any) => place.lat && place.lng && place.countryName)
-                .map((place: any) => ({
-                  name: place.name,
-                  country: place.countryName,
-                  latitude: parseFloat(place.lat),
-                  longitude: parseFloat(place.lng),
-                  display_name: `${place.name}, ${place.countryName}`,
-                  type: 'country_city' as const
-                }));
-              locations.push(...geoLocations);
+          if (broaderResponse.ok) {
+            const broaderData = await broaderResponse.json();
+            if (broaderData.results && broaderData.results.length > 0) {
+              const broaderLocations = broaderData.results
+                .slice(0, 5)
+                .map((place: any) => {
+                  const addressParts = place.formatted_address?.split(', ') || [];
+                  let cityName = place.name;
+                  let countryName = '';
+                  
+                  if (addressParts.length >= 2) {
+                    countryName = addressParts[addressParts.length - 1];
+                  }
+                  
+                  return {
+                    name: cityName,
+                    country: countryName,
+                    latitude: place.latitude || 0,
+                    longitude: place.longitude || 0,
+                    display_name: `${cityName}${countryName ? ', ' + countryName : ''}`,
+                    type: 'country_city' as const
+                  };
+                })
+                .filter((location: any) => location.latitude !== 0 && location.longitude !== 0);
+
+              locations.push(...broaderLocations);
             }
           }
-        } catch (geoError) {
-          console.log('GeoNames API also failed');
+        } catch (broaderError) {
+          console.error('Broader Google Places search error:', broaderError);
         }
       }
 
-      // Final fallback: Popular cities
-      if (locations.length === 0) {
-        const popularCities = [
-          { name: 'New York', country: 'United States', lat: 40.7128, lng: -74.0060 },
-          { name: 'London', country: 'United Kingdom', lat: 51.5074, lng: -0.1278 },
-          { name: 'Tokyo', country: 'Japan', lat: 35.6762, lng: 139.6503 },
-          { name: 'Paris', country: 'France', lat: 48.8566, lng: 2.3522 },
-          { name: 'Berlin', country: 'Germany', lat: 52.5200, lng: 13.4050 },
-          { name: 'Sydney', country: 'Australia', lat: -33.8688, lng: 151.2093 },
-          { name: 'Toronto', country: 'Canada', lat: 43.6532, lng: -79.3832 },
-          { name: 'Dubai', country: 'United Arab Emirates', lat: 25.2048, lng: 55.2708 }
-        ].filter(city => 
-          city.name.toLowerCase().includes(query.toLowerCase()) ||
-          city.country.toLowerCase().includes(query.toLowerCase())
-        );
-
-        const fallbackLocations = popularCities.map(city => ({
-          name: city.name,
-          country: city.country,
-          latitude: city.lat,
-          longitude: city.lng,
-          display_name: `${city.name}, ${city.country}`,
-          type: 'country_city' as const
-        }));
-        
-        locations.push(...fallbackLocations);
-      }
-
-      // Remove duplicates and limit results
-      const uniqueLocations = locations
-        .filter((location, index, self) => 
-          index === self.findIndex(l => l.display_name === location.display_name)
-        )
-        .slice(0, 10);
-
-      setLocationSuggestions(uniqueLocations);
-      setShowDropdown(uniqueLocations.length > 0);
-      
-      // Only set error if no locations found AND no location is currently selected
-      if (uniqueLocations.length === 0 && !selectedLocation) {
-        setErrors(['No locations found. Try a different search term.']);
-      } else if (uniqueLocations.length > 0) {
-        setErrors([]); // Clear errors when we have results
-      }
+      // Set results
+      setLocationSuggestions(locations);
+      setShowDropdown(locations.length > 0);
       
     } catch (error) {
-      console.error('All location search APIs failed:', error);
+      console.error('Location search error:', error);
       setLocationSuggestions([]);
       setShowDropdown(false);
-      
-      // Only show error if no location is currently selected
-      if (!selectedLocation) {
-        setErrors(['Location search failed. Please try again.']);
-      }
     } finally {
       setIsSearching(false);
     }

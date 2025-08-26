@@ -364,7 +364,8 @@ async def google_callback_get(request: Request):
     
     # Redirect to frontend with the authorization code
     # The frontend will then POST this code to /api/auth/google/callback
-    frontend_url = "http://localhost:5173/auth/google/callback"
+    from app.core.config import settings
+    frontend_url = f"{settings.FRONTEND_URL}/auth/google/callback"
     redirect_url = f"{frontend_url}?code={code}"
     
     return RedirectResponse(url=redirect_url) 

@@ -4,6 +4,7 @@ import { LiveAudioVisualizer } from './AudioVisualizer';
 import { useRecording } from '../hooks/useRecording';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBatteryDataMonitor } from '../../../hooks/useBatteryDataMonitor';
+import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 import { SongConfirmationModal } from './SongConfirmationModal';
 import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
 import { BatteryDataWarnings } from './BatteryDataWarnings';
@@ -43,7 +44,13 @@ const SongDetectionDisplay = ({ songDetection }: { songDetection: any }) => {
 };
 
 export const RecordingControl = () => {
-  const { isRequesting, error, requestAllPermissions } = usePermissions();
+  const { 
+    permissions, 
+    isRequesting, 
+    error: permissionsError, 
+    locationData: permissionsLocationData,
+    requestAllPermissions 
+  } = usePermissions();
   const { 
     startMonitoring, 
     stopMonitoring,
@@ -67,7 +74,7 @@ export const RecordingControl = () => {
     isWaitingForLocation: isWaitingForLocationFromRecording,
     error: recordingError,
     setLatestSongDetection
-  } = useRecording(trackDataTransfer, manualLocationData);
+  } = useRecording(trackDataTransfer, permissionsLocationData || manualLocationData);
   
   // Combine location waiting states from both hooks
   const isWaitingForLocation = isWaitingForLocationFromRecording || isRequesting;
@@ -97,11 +104,18 @@ export const RecordingControl = () => {
   const [showMatchingFailure, setShowMatchingFailure] = useState(false);
   const [failedSongs, setFailedSongs] = useState<any[]>([]);
   const [recordingDuration, setRecordingDuration] = useState(0);
+
   const onMicToggle = async () => {
     if (!isRecording) {
       // Step 1: Request basic permissions (mic + location attempt)
-      const ok = await requestAllPermissions();
-      if (!ok) return;
+      const result = await requestAllPermissions();
+      if (!result.success) return;
+      
+      console.log('📍 After requestAllPermissions, result:', result);
+      console.log('📍 After requestAllPermissions, permissionsLocationData:', permissionsLocationData);
+      
+      // Use the location data from the result if available
+      const locationDataToUse = result.locationData || permissionsLocationData;
       
       // Step 2: Wait for location resolution or failure
       await new Promise<boolean>((resolve) => {
@@ -118,16 +132,26 @@ export const RecordingControl = () => {
       });
       
       // Step 3: Handle location failure - offer manual entry
-      const lat = (locationData as any)?.latitude;
-      const lon = (locationData as any)?.longitude;
+      const lat = (locationDataToUse as any)?.latitude;
+      const lon = (locationDataToUse as any)?.longitude;
       const hasLocation = typeof lat === 'number' && typeof lon === 'number';
       
+      console.log('📍 Location check in onMicToggle:', {
+        locationDataToUse,
+        permissionsLocationData,
+        lat,
+        lon,
+        hasLocation,
+        isWaitingForLocation
+      });
+      
       if (!hasLocation) {
-        console.log('⚠️ No location available, offering manual entry...');
+        console.log('❌ No location data, showing manual location entry');
         setShowManualLocation(true);
         return; // Wait for manual location or skip
       }
       
+      console.log('✅ Location data available, proceeding to performance warning');
       // Step 4: Show performance warning before starting recording
       setShowPerformanceWarning(true);
       return;
@@ -156,7 +180,7 @@ export const RecordingControl = () => {
   };
 
   const handleSongConfirmation = (confirmedSongs: DetectedSong[]) => {
-    console.log('Confirmed songs:', confirmedSongs);
+    
     setConfirmedSongs(confirmedSongs);
     setShowSongConfirmation(false);
     setDetectedSongs([]);
@@ -184,7 +208,7 @@ export const RecordingControl = () => {
 
   // Long set handlers
   const handleSplitRecording = () => {
-    console.log('Splitting recording due to long set');
+    
     handleToggleRecording(); // Stop current recording
     // Start new recording segment
     setTimeout(() => {
@@ -194,12 +218,12 @@ export const RecordingControl = () => {
 
   // Matching failure handlers
   const handleRetrySong = (songId: string) => {
-    console.log('Retrying song identification for:', songId);
+    
     // Implement retry logic
   };
 
   const handleLogAsUnknown = (songId: string) => {
-    console.log('Logging song as unknown:', songId);
+    
     setFailedSongs(prev => prev.filter(song => song.id !== songId));
   };
 
@@ -225,7 +249,7 @@ export const RecordingControl = () => {
   }, [isRecording]);
 
   const handlePostConfirmationComplete = (submission: LPRSubmission) => {
-    console.log('Post-confirmation complete:', submission);
+    
     // TODO: Send submission to backend
     setShowPostConfirmation(false);
     setConfirmedSongs([]);
@@ -551,13 +575,18 @@ export const RecordingControl = () => {
                   💡 Enable location services in your device settings
                 </span>
               )}
+              {locationData && locationData.error && (
+                <div className="text-yellow-600">
+                  📍 Using approximate location (IP-based). For more accurate location, enable GPS in your device settings.
+                </div>
+              )}
             </div>
 
             {/* Error Display */}
-            {(error || recordingError) && (
+            {(permissionsError || recordingError) && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
                 <div className="text-xs text-red-600">
-                  {error || recordingError}
+                  {permissionsError || recordingError}
                 </div>
               </div>
             )}
@@ -612,13 +641,13 @@ export const RecordingControl = () => {
         onLocationSet={(location) => {
           setManualLocationData(location);
           setShowManualLocation(false);
-          console.log('✅ Manual location set with coordinates:', location);
+  
           // Continue to performance warning after manual location is set
           setShowPerformanceWarning(true);
         }}
         onCancel={() => {
           setShowManualLocation(false);
-          console.log('⚠️ User cancelled location entry, returning to dashboard...');
+  
           // Cancel the entire recording flow - return to normal dashboard state
         }}
       />

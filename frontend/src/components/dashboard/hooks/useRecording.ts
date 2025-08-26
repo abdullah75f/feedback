@@ -74,7 +74,23 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
     
     try {
       const locationData = await getLocationWithFallback();
-      return locationData ? { latitude: locationData.latitude, longitude: locationData.longitude } : {};
+      if (locationData) {
+        console.log('📍 Location data obtained:', locationData);
+        return {
+          latitude: locationData.latitude,
+          longitude: locationData.longitude,
+          city: locationData.city,
+          country: locationData.country,
+          region: locationData.region
+        };
+      }
+      return {
+        latitude: null,
+        longitude: null,
+        city: 'Unknown',
+        country: 'Unknown',
+        error: 'Location services unavailable'
+      };
     } catch (error) {
       console.error('❌ Location data fetch failed:', error);
       // Return fallback location data instead of empty object

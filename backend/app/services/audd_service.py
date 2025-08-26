@@ -267,8 +267,14 @@ class AudDService:
                 audd_isrc = None
                 if result.get('apple_music') and result['apple_music'].get('isrc'):
                     audd_isrc = result['apple_music']['isrc']
+                    logger.info(f"🎵 ISRC extracted from Apple Music: {audd_isrc}")
                 elif result.get('spotify') and result['spotify'].get('external_ids', {}).get('isrc'):
                     audd_isrc = result['spotify']['external_ids']['isrc']
+                    logger.info(f"🎵 ISRC extracted from Spotify: {audd_isrc}")
+                else:
+                    logger.info(f"❌ No ISRC found in AudD response")
+                    logger.info(f"🔍 Apple Music data: {result.get('apple_music', {}).get('isrc', 'Not found')}")
+                    logger.info(f"🔍 Spotify data: {result.get('spotify', {}).get('external_ids', {}).get('isrc', 'Not found')}")
                 
                 # Get duration from Apple Music or Spotify
                 audd_duration = None

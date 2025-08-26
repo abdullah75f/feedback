@@ -54,7 +54,7 @@ export const FinancialDataModal = ({
   if (!isVisible) return null;
 
   return (
-    <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-start justify-center pt-8 p-4 z-50">
       <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[85vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-gray-200 flex-shrink-0">

@@ -100,6 +100,22 @@ export const getIPBasedLocation = async (): Promise<IPLocationData | null> => {
         
         if (locationData) {
           console.log(`✅ Location obtained from ${service.name}:`, locationData);
+          
+          // Try to enhance the location data with Google reverse geocoding
+          try {
+            const enhancedLocation = await getGoogleReverseGeocode(
+              locationData.latitude,
+              locationData.longitude
+            );
+            
+            if (enhancedLocation && enhancedLocation.city && enhancedLocation.country) {
+              console.log('✅ Enhanced IP location with Google data:', enhancedLocation);
+              return enhancedLocation;
+            }
+          } catch (googleError) {
+            console.log('⚠️ Google reverse geocoding failed for IP location, using original data');
+          }
+          
           return locationData;
         }
       }
@@ -111,6 +127,44 @@ export const getIPBasedLocation = async (): Promise<IPLocationData | null> => {
   
   console.log('❌ All IP-based geolocation services failed');
   return null;
+};
+
+export const getGoogleReverseGeocode = async (latitude: number, longitude: number): Promise<IPLocationData | null> => {
+  try {
+    console.log('📍 Getting location details from Google Geocoding API...');
+    
+    const response = await fetch(`/api/v1/places/geocode?lat=${latitude}&lng=${longitude}`);
+    
+    if (response.ok) {
+      const data = await response.json();
+      
+      if (data.status === 'OK' && data.results && data.results.length > 0) {
+        const result = data.results[0];
+        console.log('✅ Google reverse geocoding successful:', result);
+        
+        return {
+          latitude: latitude,
+          longitude: longitude,
+          city: result.city || null,
+          country: result.country || null,
+          region: result.region || null
+        };
+      }
+    }
+    
+    console.log('❌ Google reverse geocoding failed, returning coordinates only');
+    return {
+      latitude: latitude,
+      longitude: longitude
+    };
+    
+  } catch (error) {
+    console.error('❌ Error in Google reverse geocoding:', error);
+    return {
+      latitude: latitude,
+      longitude: longitude
+    };
+  }
 };
 
 export const getLocationWithFallback = async (): Promise<IPLocationData | null> => {
@@ -140,10 +194,15 @@ export const getLocationWithFallback = async (): Promise<IPLocationData | null> 
       });
       
       console.log('✅ Browser geolocation successful:', position.coords);
-      return {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude
-      };
+      
+      // Use Google reverse geocoding to get city/country information
+      const locationData = await getGoogleReverseGeocode(
+        position.coords.latitude,
+        position.coords.longitude
+      );
+      
+      return locationData;
+      
     } catch (error) {
       console.log('❌ Browser geolocation failed, trying IP-based fallback...');
     }

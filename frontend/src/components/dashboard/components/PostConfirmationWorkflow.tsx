@@ -83,7 +83,7 @@ export const PostConfirmationWorkflow = ({
         
         const response = await createPerformance(performanceData);
         if (response.ok) {
-          console.log('✅ Performance created successfully:', response.data);
+  
         } else {
           console.error('❌ Failed to create performance:', response.data);
         }
