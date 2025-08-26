@@ -231,6 +231,7 @@ const BottomNavigation = () => {
           </span>
         </button>
         
+        {/* Profile button commented out for now
         <button 
           onClick={() => handleNavigation('/dashboard/profile')}
           className={`flex flex-col items-center p-1 transition-colors ${
@@ -242,6 +243,7 @@ const BottomNavigation = () => {
             Profile
           </span>
         </button>
+        */}
         
         <button 
           onClick={() => setShowDataRequest(true)}

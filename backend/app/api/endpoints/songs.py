@@ -138,8 +138,10 @@ async def verify_song_background(song_id: str, user_id: str):
                         await session.exec(statement)
                         await session.commit()
                         logger.info(f"Song {song_id} flagged as duplicate")
+                        logger.info(f"🔍 BACKGROUND: About to return from duplicate detection")
                         return
                 
+                logger.info(f"🔍 BACKGROUND: Code continued after duplicate detection (should not happen if duplicate was found)")
                 # Update song status and AudD metadata based on verification result with explicit transaction
                 try:
                     if audd_result.verified:
@@ -565,8 +567,15 @@ async def upload_song(
                         nonce=nonce
                     )
                     logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
+                    logger.info(f"AudD result details: artist={audd_result.artist_name}, title={audd_result.title}, isrc={audd_result.isrc}")
                     
                     # Store AudD metadata first
+                    logger.info(f"💾 Storing AudD metadata for song {song.id}:")
+                    logger.info(f"  - audd_artist_name: {audd_result.artist_name}")
+                    logger.info(f"  - audd_title: {audd_result.title}")
+                    logger.info(f"  - audd_duration: {audd_result.duration}")
+                    logger.info(f"  - audd_isrc: '{audd_result.isrc}'")
+                    
                     update_statement = (
                         update(Song)
                         .where(Song.id == song.id, Song.user_id == current_user.id)
@@ -581,12 +590,25 @@ async def upload_song(
                     await session.exec(update_statement)
                     await session.commit()
                     
+                    # Verify the storage worked
+                    verify_song = await get_song_by_id(session, song.id, current_user.id)
+                    if verify_song:
+                        logger.info(f"✅ Verified storage - audd_isrc: '{verify_song.audd_isrc}'")
+                    else:
+                        logger.error(f"❌ Could not verify storage for song {song.id}")
+                    
                     # Check for duplicate audd_ISRC after storing it
+                    duplicate_detected = False  # Initialize outside the if block
+                    logger.info(f"🔍 Starting duplicate detection for song {song.id}")
+                    logger.info(f"🔍 TEST LOG - This should appear if debugging is working")
                     if audd_result.isrc:
+                        logger.info(f"🔍 Checking for duplicate audd_ISRC: {audd_result.isrc} for song {song.id}")
                         is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
+                        logger.info(f"🔍 Duplicate check result: {is_duplicate_audd_isrc}")
+                        
                         if is_duplicate_audd_isrc:
                             duplicate_info = await get_duplicate_audd_isrc_info(session, audd_result.isrc, current_user.id, song.id)
-                            logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                            logger.warning(f"🚨 DUPLICATE DETECTED! ISRC: {audd_result.isrc}, Duplicate info: {duplicate_info}")
                             
                             # Update song status to FLAGGED with duplicate warning
                             statement = (
@@ -600,12 +622,28 @@ async def upload_song(
                             )
                             await session.exec(statement)
                             await session.commit()
-                            logger.info(f"Song {song.id} flagged as duplicate")
-                            # Continue with response generation
+                            logger.info(f"✅ Song {song.id} flagged as duplicate")
+                            duplicate_detected = True
+                            logger.info(f"🔍 Set duplicate_detected = True")
+                            logger.info(f"🔍 TESTING: duplicate_detected is now: {duplicate_detected}")
+                            logger.info(f"🔍 TEST LOG 2 - Duplicate was detected and flag was set")
+                        else:
+                            logger.info(f"✅ No duplicate found for audd_ISRC: {audd_result.isrc}")
+                            logger.info(f"🔍 Set duplicate_detected = False")
+                    else:
+                        logger.info(f"ℹ️ No audd_ISRC found in AudD result, skipping duplicate check")
+                        logger.info(f"🔍 Set duplicate_detected = False")
+                    
+                    logger.info(f"🔍 Final duplicate_detected value: {duplicate_detected}")
+                    logger.info(f"🔍 TESTING: About to check if not duplicate_detected: {not duplicate_detected}")
                     
                     # Update song status and AudD metadata based on verification result
-                    if audd_result.verified:
-                        logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
+                    # Skip verification status update if duplicate was detected
+                    logger.info(f"🔍 About to check duplicate_detected flag: {duplicate_detected}")
+                    if not duplicate_detected:
+                        logger.info(f"🔄 Proceeding with verification status update")
+                        if audd_result.verified:
+                            logger.info(f"Updating song {song.id} to VERIFIED status with AudD metadata")
                         # Update both status and AudD metadata in one operation
                         statement = (
                             update(Song)
@@ -921,6 +959,9 @@ async def update_song_metadata_endpoint(
         song = await get_song_by_id(session, song_id, current_user.id)
         has_audd_data = song.audd_artist_name or song.audd_title or song.audd_isrc
         
+        # Check if song was flagged as duplicate (preserve FLAGGED status)
+        is_duplicate_flagged = song.status == SongStatus.FLAGGED and "Duplicate ISRC detected" in (song.verification_notes or "")
+        
         # If this is a revert operation, restore original status and skip AudD validation
         if is_revert_operation:
             logger.info(f"Detected revert operation for song {song_id} - restoring original status")
@@ -928,6 +969,9 @@ async def update_song_metadata_endpoint(
             # For now, we'll set it to VERIFIED since that's most common
             await update_song_status(session, song_id, current_user.id, SongStatus.VERIFIED)
             song = await get_song_by_id(session, song_id, current_user.id)
+        elif is_duplicate_flagged:
+            logger.info(f"Song {song_id} was flagged as duplicate - preserving FLAGGED status")
+            # Don't change the status, keep it as FLAGGED
         else:
             # Only set status to PENDING if there's no AudD data (new upload)
             # If there's AudD data, preserve the existing status from reupload
@@ -967,25 +1011,53 @@ async def update_song_metadata_endpoint(
                     )
                     logger.info(f"AudD API call completed: verified={audd_result.verified}, needs_review={audd_result.needs_review}")
                     
-                    # Check for duplicate audd_ISRC
+                    # Check for duplicate audd_ISRC - ONLY for new uploads, not reuploads
+                    # Skip duplicate detection for reuploads to avoid false positives
                     if audd_result.isrc:
-                        is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
-                        if is_duplicate_audd_isrc:
-                            logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
-                            
-                            # Update song status to FLAGGED with duplicate warning
-                            statement = (
-                                update(Song)
-                                .where(Song.id == song.id, Song.user_id == current_user.id)
-                                .values(
-                                    status=SongStatus.FLAGGED,
-                                    verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
-                                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                        # Only check for duplicates if this is NOT a revert operation (i.e., new upload)
+                        if not is_revert_operation:
+                            is_duplicate_audd_isrc = await check_duplicate_audd_isrc(session, audd_result.isrc, current_user.id, song.id)
+                            if is_duplicate_audd_isrc:
+                                logger.warning(f"Duplicate ISRC detected: {audd_result.isrc}")
+                                
+                                # Update song status to FLAGGED with duplicate warning
+                                statement = (
+                                    update(Song)
+                                    .where(Song.id == song.id, Song.user_id == current_user.id)
+                                    .values(
+                                        status=SongStatus.FLAGGED,
+                                        verification_notes=f"⚠️ Duplicate ISRC detected: This song has the same ISRC ({audd_result.isrc}) as another song in the system.",
+                                        updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                                    )
                                 )
-                            )
-                            await session.exec(statement)
-                            await session.commit()
-                            logger.info(f"Song {song.id} flagged as duplicate")
+                                await session.exec(statement)
+                                await session.commit()
+                                logger.info(f"Song {song.id} flagged as duplicate")
+                                logger.info(f"🔍 METADATA: About to return from duplicate detection")
+                                
+                                # Get the updated song and return it
+                                updated_song = await get_song_by_id(session, song.id, current_user.id)
+                                if updated_song:
+                                    # Generate S3 URL and extract nonce for response
+                                    try:
+                                        s3_url = generate_s3_url(updated_song.s3_key)
+                                        nonce = extract_nonce_from_encrypted_file(updated_song.s3_key)
+                                    except Exception:
+                                        s3_url = ""
+                                        nonce = ""
+                                    
+                                    # Create response with nonce and generated URL
+                                    response_data = updated_song.dict()
+                                    response_data['file_path'] = s3_url
+                                    response_data['nonce'] = nonce
+                                    return response_data
+                                else:
+                                    raise HTTPException(
+                                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                                        detail="Failed to fetch updated song after duplicate detection"
+                                    )
+                        else:
+                            logger.info(f"Skipping duplicate detection for reupload song {song.id}")
                     
                     # Update song status and AudD metadata based on verification result
                     if audd_result.verified:
@@ -1097,6 +1169,16 @@ async def reupload_song(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found"
             )
+        
+        # Store original file information for potential revert
+        original_file_info = {
+            'file_name': song.file_name,
+            'file_size': song.file_size,
+            's3_key': song.s3_key,
+            'encrypted_key': song.encrypted_key,
+            'duration': song.duration
+        }
+        
         # Save uploaded file temporarily
         file_ext = os.path.splitext(file.filename)[1].lower()
         with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_file:
@@ -1161,6 +1243,7 @@ async def reupload_song(
             response_data['file_path'] = s3_url
             response_data['nonce'] = processing_result['nonce']
             response_data['require_metadata_update'] = True
+            response_data['original_file_info'] = original_file_info  # Include original file info for revert
             return response_data
         finally:
             if os.path.exists(temp_file_path):
@@ -1386,6 +1469,27 @@ async def revert_song_after_reupload(
                 detail="Song not found"
             )
         
+        # Convert string values to proper enum types
+        commercial_release = original_data.get('commercial_release')
+        if isinstance(commercial_release, str):
+            if commercial_release.lower() == 'yes':
+                commercial_release = CommercialReleaseStatus.YES
+            elif commercial_release.lower() == 'no':
+                commercial_release = CommercialReleaseStatus.NO
+            else:
+                commercial_release = CommercialReleaseStatus.NO  # Default fallback
+        
+        status = original_data.get('status')
+        if isinstance(status, str):
+            if status.lower() == 'verified':
+                status = SongStatus.VERIFIED
+            elif status.lower() == 'flagged':
+                status = SongStatus.FLAGGED
+            elif status.lower() == 'pending':
+                status = SongStatus.PENDING
+            else:
+                status = SongStatus.VERIFIED  # Default fallback
+        
         # Update song with original metadata and AudD data
         statement = (
             update(Song)
@@ -1393,13 +1497,19 @@ async def revert_song_after_reupload(
             .values(
                 title=original_data.get('title', song.title),
                 isrc=original_data.get('isrc'),
-                commercial_release=original_data.get('commercial_release', song.commercial_release),
+                commercial_release=commercial_release,
                 audd_artist_name=original_data.get('audd_artist_name'),
                 audd_title=original_data.get('audd_title'),
                 audd_duration=original_data.get('audd_duration'),
                 audd_isrc=original_data.get('audd_isrc'),
                 verification_notes=original_data.get('verification_notes'),
-                status=original_data.get('status', SongStatus.VERIFIED),
+                status=status,
+                # Restore original file information
+                file_name=original_data.get('file_name', song.file_name),
+                file_size=original_data.get('file_size', song.file_size),
+                s3_key=original_data.get('s3_key', song.s3_key),
+                encrypted_key=original_data.get('encrypted_key', song.encrypted_key),
+                duration=original_data.get('duration', song.duration),
                 updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
         )

@@ -15,6 +15,7 @@ export const usePermissions = () => {
   });
   const [isRequesting, setIsRequesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locationData, setLocationData] = useState<any>(null);
 
   // Check initial permission status
   useEffect(() => {
@@ -92,11 +93,11 @@ export const usePermissions = () => {
     }
   };
 
-  const requestLocationPermission = async (): Promise<boolean> => {
+  const requestLocationPermission = async (): Promise<{ granted: boolean; locationData?: any }> => {
     try {
       if (!navigator.geolocation) {
         setError('Location access is not supported in this browser');
-        return false;
+        return { granted: false };
       }
 
       console.log('📍 Requesting location permission (will show prompt)...');
@@ -141,22 +142,22 @@ export const usePermissions = () => {
       // Try different strategies for Chrome compatibility
       console.log('🔄 Trying location strategies...');
       
-      // Strategy 1: Quick check (cached location)
+      // Strategy 1: Quick request (low accuracy, fast)
       const quickSuccess = await tryLocationWithStrategy('quick');
       if (quickSuccess) {
-        return true;
+        return { granted: true };
       }
       
       // Strategy 2: Standard request
       const standardSuccess = await tryLocationWithStrategy('standard');
       if (standardSuccess) {
-        return true;
+        return { granted: true };
       }
       
       // Strategy 3: Fallback with high accuracy (for Chrome CoreLocation issues)
       const fallbackSuccess = await tryLocationWithStrategy('fallback');
       if (fallbackSuccess) {
-        return true;
+        return { granted: true };
       }
       
       // Strategy 4: IP-based geolocation (when CoreLocation fails)
@@ -164,22 +165,34 @@ export const usePermissions = () => {
       const ipLocation = await getLocationWithFallback();
       if (ipLocation) {
         console.log('✅ IP-based location successful');
-        return true;
+        console.log('📍 Storing location data in usePermissions:', ipLocation);
+        // Store the location data
+        setLocationData(ipLocation);
+        // Set location permission as granted even though we're using IP-based location
+        setPermissions(prev => ({ ...prev, location: 'granted' }));
+        return { granted: true, locationData: ipLocation };
       }
       
       // All strategies failed
       console.error('❌ All location strategies failed');
       setPermissions(prev => ({ ...prev, location: 'denied' }));
-      setError('Location access failed. Please check your location settings and try again.');
-      return false;
+      
+      // Provide specific guidance for different error scenarios
+      const isMacOS = navigator.platform.includes('Mac');
+      if (isMacOS) {
+        setError('Location access failed. Please enable location services: System Preferences → Security & Privacy → Privacy → Location Services → Enable for your browser');
+      } else {
+        setError('Location access failed. Please check your location settings and try again.');
+      }
+      return { granted: false };
     } catch (err: any) {
       setPermissions(prev => ({ ...prev, location: 'denied' }));
       setError('Location access is not supported in this browser');
-      return false;
+      return { granted: false };
     }
   };
 
-  const requestAllPermissions = async (forcePrompt: boolean = false): Promise<boolean> => {
+  const requestAllPermissions = async (forcePrompt: boolean = false): Promise<{ success: boolean; locationData?: any }> => {
     setIsRequesting(true);
     setError(null);
 
@@ -200,27 +213,26 @@ export const usePermissions = () => {
       
       if (!micGranted) {
         setIsRequesting(false);
-        return false;
+        return { success: false };
       }
 
       // Request location permission (will use cached location if available)
       console.log('📍 Requesting location permission...');
-      const locationGranted = await requestLocationPermission();
+      const locationResult = await requestLocationPermission();
       
-      if (!locationGranted) {
-
+      if (!locationResult.granted) {
         // For now, allow the app to continue without location
         // Note: Location is currently required but could be made optional in the future
         setIsRequesting(false);
-        return true; // Changed from false to true to allow continuation
+        return { success: true }; // Changed from false to true to allow continuation
       }
 
       setIsRequesting(false);
-      return true;
+      return { success: true, locationData: locationResult.locationData };
     } catch (err) {
       setIsRequesting(false);
       setError('Failed to request permissions');
-      return false;
+      return { success: false };
     }
   };
 
@@ -230,6 +242,7 @@ export const usePermissions = () => {
     permissions,
     isRequesting,
     error,
+    locationData,
     requestAllPermissions,
     allPermissionsGranted,
     checkPermissions

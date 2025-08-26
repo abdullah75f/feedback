@@ -318,8 +318,16 @@ async def check_duplicate_isrc(session: AsyncSession, isrc: str, user_id: str, e
 async def check_duplicate_audd_isrc(session: AsyncSession, audd_isrc: str, user_id: str, exclude_song_id: Optional[str] = None) -> bool:
     """Check if audd_ISRC already exists for the user"""
     try:
-        logger.info(f"Checking for duplicate audd_ISRC: '{audd_isrc}' for user: {user_id}")
-        logger.info(f"Exclude song ID: {exclude_song_id}")
+        logger.info(f"🔍 Checking for duplicate audd_ISRC: '{audd_isrc}' for user: {user_id}")
+        logger.info(f"🔍 Exclude song ID: {exclude_song_id}")
+        
+        # First, let's see what audd_isrc values exist for this user
+        all_songs_query = select(Song).where(Song.user_id == user_id, Song.audd_isrc.is_not(None))
+        all_songs_result = await session.exec(all_songs_query)
+        all_songs = all_songs_result.all()
+        logger.info(f"🔍 All songs with audd_isrc for user {user_id}:")
+        for song in all_songs:
+            logger.info(f"  - Song ID: {song.id}, Title: {song.title}, audd_isrc: '{song.audd_isrc}'")
         
         # Check for duplicates using audd_isrc field only
         query = select(Song).where(Song.audd_isrc == audd_isrc, Song.user_id == user_id)
@@ -330,13 +338,15 @@ async def check_duplicate_audd_isrc(session: AsyncSession, audd_isrc: str, user_
         duplicate_song = result.first()
         
         if duplicate_song:
-            logger.info(f"Duplicate audd_ISRC found: {audd_isrc} (Song: {duplicate_song.title})")
+            logger.info(f"🚨 DUPLICATE FOUND! audd_ISRC: {audd_isrc} (Song: {duplicate_song.title}, ID: {duplicate_song.id})")
             return True
+        else:
+            logger.info(f"✅ No duplicate found for audd_ISRC: {audd_isrc}")
         
         return False
         
     except Exception as e:
-        logger.error(f"Error checking duplicate audd_ISRC: {e}")
+        logger.error(f"❌ Error checking duplicate audd_ISRC: {e}")
         return False
 
 async def get_duplicate_audd_isrc_info(session: AsyncSession, audd_isrc: str, user_id: str, exclude_song_id: Optional[str] = None) -> Optional[dict]:
