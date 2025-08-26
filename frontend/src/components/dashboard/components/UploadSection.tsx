@@ -11,12 +11,12 @@ interface UploadSectionProps {
   onSongUploaded?: (song: Song) => void;
 }
 
-interface FileMetadata {
-  file: File;
-  title: string;
-  isrc?: string;
-  commercial_release: string;
-}
+// interface FileMetadata {
+//   file: File;
+//   title: string;
+//   isrc?: string;
+//   commercial_release: string;
+// }
 
 export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) => {
   // Privacy consent state
@@ -31,13 +31,13 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
     handleDragLeave,
     handleDrop,
     handleFileSelect: handleSingleFileSelect,
-    uploadFile,
+    // uploadFile,
     uploadSession,
     showMetadataForm,
     selectedFile,
-    clearUploadSession,
+    // clearUploadSession,
     cancelUpload,
-    setShowMetadataForm,
+    // setShowMetadataForm,
     handleMetadataSubmitImmediate,
     handleCancel,
     userError,

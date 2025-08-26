@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import type { VenueData } from '../types';
-import { lookupAllVenuesFromCoordinates, validateVenueEntry, formatVenueDisplay, formatVenueTypes } from '../../../services/venueService';
+import { lookupAllVenuesFromCoordinates, validateVenueEntry, formatVenueTypes } from '../../../services/venueService';
 
 interface VenueConfirmationModalProps {
   isVisible: boolean;
   coordinates: { lat: number; lng: number } | null;
   onConfirm: (venue: VenueData) => void;
   onCancel: () => void;
-  onBack?: () => void;
+  // onBack?: () => void;
 }
 
 export const VenueConfirmationModal = ({
@@ -15,7 +15,6 @@ export const VenueConfirmationModal = ({
   coordinates,
   onConfirm,
   onCancel,
-  onBack
 }: VenueConfirmationModalProps) => {
   const [venues, setVenues] = useState<VenueData[]>([]);
   const [selectedVenue, setSelectedVenue] = useState<VenueData | null>(null);

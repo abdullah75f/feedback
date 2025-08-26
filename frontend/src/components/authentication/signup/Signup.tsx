@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../../../assets/Round Logo.png';
 import BasicFields from './BasicFields';
 import ArtistFields from './ArtistFields';
-import { signupUser, getGoogleAuthUrl, googleAuthCallback } from '../../../api/api';
+import { signupUser, getGoogleAuthUrl } from '../../../api/api';
 
 const collectionSocieties = [
   { value: 'ASCAP', label: 'ASCAP' },

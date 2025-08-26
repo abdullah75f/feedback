@@ -1,4 +1,4 @@
-import { ReportIcon, UserIcon } from '../icons/NavigationIcons';
+import { ReportIcon } from '../icons/NavigationIcons';
 import { UploadIconSmall } from '../icons/UploadIcon';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';

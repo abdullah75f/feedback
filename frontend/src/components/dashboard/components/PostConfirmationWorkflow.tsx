@@ -49,12 +49,12 @@ export const PostConfirmationWorkflow = ({
     
     // Send to backend in the background
     if (venue && financial) {
-      const submission: LPRSubmission = {
-        submitLPR,
-        venue,
-        financial,
-        confirmedSongs
-      };
+      // const submission: LPRSubmission = {
+      //   submitLPR,
+      //   venue,
+      //   financial,
+      //   confirmedSongs
+      // };
       
       // Send to backend
       try {

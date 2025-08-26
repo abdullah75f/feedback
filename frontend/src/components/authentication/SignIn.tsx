@@ -14,14 +14,14 @@ export default function SignIn() {
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [isAccountDeleted, setIsAccountDeleted] = useState(false);
-  const [showDeletionMessage, setShowDeletionMessage] = useState(false);
+  // const [showDeletionMessage, setShowDeletionMessage] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Check for deletion redirect
   useEffect(() => {
     const urlParams = new URLSearchParams(location.search);
     if (urlParams.get('deleted') === 'true') {
-      setShowDeletionMessage(true);
+              // setShowDeletionMessage(true);
       setIsAccountDeleted(true);
       setErrors(['Your account has been successfully deleted and you have been logged out for security reasons.']);
     }

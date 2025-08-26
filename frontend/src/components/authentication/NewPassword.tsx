@@ -30,7 +30,7 @@ export default function NewPassword() {
       return;
     }
     try {
-      const { ok, data } = await resetPassword(token, password);
+      const { ok, data } = await resetPassword('', token, password);
       if (!ok) {
         if (data?.detail) {
           setErrors([typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)]);

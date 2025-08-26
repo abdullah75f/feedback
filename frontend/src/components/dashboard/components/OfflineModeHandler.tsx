@@ -84,41 +84,41 @@ const OfflineModeHandler: React.FC<OfflineModeHandlerProps> = ({ children }) => 
     }
   };
 
-  const syncPerformanceData = async (data: any) => {
+  const syncPerformanceData = async (_data: any) => {
     // Implementation for syncing performance data
     
   };
 
-  const syncVenueData = async (data: any) => {
+  const syncVenueData = async (_data: any) => {
     // Implementation for syncing venue data
     
   };
 
-  const syncFinancialData = async (data: any) => {
+  const syncFinancialData = async (_data: any) => {
     // Implementation for syncing financial data
     
   };
 
-  const addToBuffer = (type: BufferedData['type'], data: any) => {
-    const newItem: BufferedData = {
-      id: `${type}_${Date.now()}_${Math.random()}`,
-      type,
-      data,
-      timestamp: Date.now()
-    };
+  // const addToBuffer = (type: BufferedData['type'], data: any) => {
+  //   const newItem: BufferedData = {
+  //     id: `${type}_${Date.now()}_${Math.random()}`,
+  //     type,
+  //     data,
+  //     timestamp: Date.now()
+  //   };
 
-    const updatedBuffer = [...bufferedData, newItem];
-    setBufferedData(updatedBuffer);
-    localStorage.setItem('bufferedData', JSON.stringify(updatedBuffer));
-  };
+  //   const updatedBuffer = [...bufferedData, newItem];
+  //   setBufferedData(updatedBuffer);
+  //   localStorage.setItem('bufferedData', JSON.stringify(updatedBuffer));
+  // };
 
   // Expose buffer function to children via context or props
-  const bufferContext = {
-    addToBuffer,
-    isOnline,
-    bufferedData,
-    isSyncing
-  };
+  // const bufferContext = {
+  //   addToBuffer,
+  //   isOnline,
+  //   bufferedData,
+  //   isSyncing
+  // };
 
   return (
     <>

@@ -4,7 +4,7 @@ import { LiveAudioVisualizer } from './AudioVisualizer';
 import { useRecording } from '../hooks/useRecording';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBatteryDataMonitor } from '../../../hooks/useBatteryDataMonitor';
-import { getLocationWithFallback } from '../../../services/ipGeolocationService';
+// import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 import { SongConfirmationModal } from './SongConfirmationModal';
 import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
 import { BatteryDataWarnings } from './BatteryDataWarnings';
@@ -45,7 +45,7 @@ const SongDetectionDisplay = ({ songDetection }: { songDetection: any }) => {
 
 export const RecordingControl = () => {
   const { 
-    permissions, 
+    // permissions, 
     isRequesting, 
     error: permissionsError, 
     locationData: permissionsLocationData,
@@ -217,7 +217,7 @@ export const RecordingControl = () => {
   };
 
   // Matching failure handlers
-  const handleRetrySong = (songId: string) => {
+  const handleRetrySong = (_songId: string) => {
     
     // Implement retry logic
   };
@@ -248,7 +248,7 @@ export const RecordingControl = () => {
     };
   }, [isRecording]);
 
-  const handlePostConfirmationComplete = (submission: LPRSubmission) => {
+  const handlePostConfirmationComplete = (_submission: LPRSubmission) => {
     
     // TODO: Send submission to backend
     setShowPostConfirmation(false);

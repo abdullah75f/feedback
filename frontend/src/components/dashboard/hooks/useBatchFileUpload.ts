@@ -3,8 +3,8 @@ import { uploadSong, updateSongMetadata, deleteSong } from '../../../api/api';
 import type { FileUploadState, UploadSession } from '../../../types/song';
 
 export function useBatchFileUpload() {
-  const [files, setFiles] = useState<FileUploadState[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // const [files, setFiles] = useState<FileUploadState[]>([]);
+  // const [currentIndex, setCurrentIndex] = useState(0);
   const [showMetadataForm, setShowMetadataForm] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSession, setUploadSession] = useState<UploadSession>({ files: [], totalProgress: 0, isUploading: false });
@@ -44,8 +44,8 @@ export function useBatchFileUpload() {
       progress: 0,
       status: 'pending',
     }));
-    setFiles(fileStates);
-    setCurrentIndex(0);
+    // setFiles(fileStates);
+    // setCurrentIndex(0);
     setShowMetadataForm(false);
     uploadedSongIdsRef.current = [];
     startSequentialBatchUpload(fileStates.map(f => f.file));
@@ -83,7 +83,7 @@ export function useBatchFileUpload() {
     }
     setUploadSession(prev => ({ ...prev, isUploading: false }));
     setSelectedFile(null);
-    setFiles([]);
+    // setFiles([]);
     uploadedSongIdsRef.current = [];
     window.location.reload();
   };
@@ -117,7 +117,7 @@ export function useBatchFileUpload() {
     setUploadSession({ files: [], totalProgress: 0, isUploading: false });
     setShowMetadataForm(false);
     setSelectedFile(null);
-    setFiles([]);
+    // setFiles([]);
     setIsUploading(false);
     uploadedSongIdsRef.current = [];
   };
