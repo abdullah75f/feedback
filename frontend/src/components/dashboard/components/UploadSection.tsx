@@ -5,7 +5,7 @@ import { useBatchFileUpload } from '../hooks/useBatchFileUpload';
 import { SongMetadataForm } from './SongMetadataForm';
 import PrivacyConsentModal from '../../common/PrivacyConsentModal';
 import type { Song } from '../../../types/song';
-import { uploadSong, updateSongMetadata } from '../../../api/api';
+// import { uploadSong, updateSongMetadata } from '../../../api/api';
 
 interface UploadSectionProps {
   onSongUploaded?: (song: Song) => void;
@@ -23,6 +23,22 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
   const [showPrivacyConsent, setShowPrivacyConsent] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<FileList | null>(null);
   const [pendingIsBatch, setPendingIsBatch] = useState(false);
+
+  // Listen for batch upload completion
+  React.useEffect(() => {
+    const handleBatchUploadComplete = () => {
+      if (onSongUploaded) {
+        // Trigger refresh by calling onSongUploaded with a dummy song
+        // The actual refresh will be handled by the dashboard
+        onSongUploaded({} as Song);
+      }
+    };
+
+    window.addEventListener('batchUploadComplete', handleBatchUploadComplete);
+    return () => {
+      window.removeEventListener('batchUploadComplete', handleBatchUploadComplete);
+    };
+  }, [onSongUploaded]);
 
   // Single upload logic
   const {
@@ -62,7 +78,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
     }
   };
 
-  const [isUploading, setIsUploading] = useState(false);
+  const [isUploading] = useState(false);
 
   // Privacy consent handlers
   const handlePrivacyAccept = () => {
@@ -291,7 +307,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
                 <input
                   type="file"
                   multiple
-                  accept=".mp3,.wav,.aac,.flac"
+                  accept="audio/*,.mp3,.wav,.aac,.flac"
                   onChange={handleFileSelect}
                   className="hidden"
                 />
@@ -353,7 +369,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
                 <input
                   type="file"
                   multiple
-                  accept=".mp3,.wav,.aac,.flac"
+                  accept="audio/*,.mp3,.wav,.aac,.flac"
                   onChange={handleFileSelect}
                   className="hidden"
                 />
@@ -411,7 +427,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
             <input
               type="file"
               multiple
-              accept=".mp3,.wav,.aac,.flac"
+              accept="audio/*,.mp3,.wav,.aac,.flac"
               onChange={handleFileSelect}
               className="hidden"
             />
@@ -440,138 +456,141 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
         onAccept={handlePrivacyAccept}
         onDecline={handlePrivacyDecline}
       />
+      
+      {/* Batch Upload Section */}
+      {/* <BatchUploadSection /> */}
     </div>
   );
 };
 
 // --- BatchUploadSection: New Feature ---
 
-interface BatchFileUploadState {
-  file: File;
-  progress: number;
-  status: 'pending' | 'uploading' | 'completed' | 'error';
-  error?: string;
-  songId?: string;
-}
+// interface BatchFileUploadState {
+//   file: File;
+//   progress: number;
+//   status: 'pending' | 'uploading' | 'completed' | 'error';
+//   error?: string;
+//   songId?: string;
+// }
 
-const BatchUploadSection: React.FC = () => {
-  const [files, setFiles] = useState<BatchFileUploadState[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [showMetadataForm, setShowMetadataForm] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+// const BatchUploadSection: React.FC = () => {
+//   const [files, setFiles] = useState<BatchFileUploadState[]>([]);
+//   const [currentIndex, setCurrentIndex] = useState(0);
+//   const [showMetadataForm, setShowMetadataForm] = useState(false);
+//   const [isUploading, setIsUploading] = useState(false);
 
-  // Handle file selection
-  const handleBatchFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
-    const fileStates = Array.from(e.target.files).map(file => ({
-      file,
-      progress: 0,
-      status: 'pending' as const,
-    }));
-    setFiles(fileStates);
-    setCurrentIndex(0);
-    setShowMetadataForm(false);
-  };
+//   // Handle file selection
+//   const handleBatchFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+//     if (!e.target.files) return;
+//     const fileStates = Array.from(e.target.files).map(file => ({
+//       file,
+//       progress: 0,
+//       status: 'pending' as const,
+//     }));
+//     setFiles(fileStates);
+//     setCurrentIndex(0);
+//     setShowMetadataForm(false);
+//   };
 
-  // Upload a single file and show metadata form after upload
-  const uploadNextFile = async (index: number) => {
-    if (index >= files.length) return;
-    setIsUploading(true);
-    const fileState = files[index];
-    try {
-      // Upload file
-      const result = await uploadSong(fileState.file, fileState.file.name, undefined, 'no');
-      if (result.ok) {
-        setFiles(prev =>
-          prev.map((f, i) =>
-            i === index ? { ...f, progress: 100, status: 'completed', songId: result.data.id } : f
-          )
-        );
-        setShowMetadataForm(true);
-      } else {
-        setFiles(prev =>
-          prev.map((f, i) =>
-            i === index ? { ...f, status: 'error', error: 'Upload failed' } : f
-          )
-        );
-        setIsUploading(false);
-      }
-    } catch (error) {
-      setFiles(prev =>
-        prev.map((f, i) =>
-          i === index ? { ...f, status: 'error', error: 'Upload failed' } : f
-        )
-      );
-      setIsUploading(false);
-    }
-  };
+//   // Upload a single file and show metadata form after upload
+//   const uploadNextFile = async (index: number) => {
+//     if (index >= files.length) return;
+//     setIsUploading(true);
+//     const fileState = files[index];
+//     try {
+//       // Upload file
+//       const result = await uploadSong(fileState.file, fileState.file.name, undefined, 'no');
+//       if (result.ok) {
+//         setFiles(prev =>
+//           prev.map((f, i) =>
+//             i === index ? { ...f, progress: 100, status: 'completed', songId: result.data.id } : f
+//           )
+//         );
+//         setShowMetadataForm(true);
+//       } else {
+//         setFiles(prev =>
+//           prev.map((f, i) =>
+//             i === index ? { ...f, status: 'error', error: 'Upload failed' } : f
+//           )
+//         );
+//         setIsUploading(false);
+//       }
+//     } catch (error) {
+//       setFiles(prev =>
+//         prev.map((f, i) =>
+//           i === index ? { ...f, status: 'error', error: 'Upload failed' } : f
+//         )
+//       );
+//       setIsUploading(false);
+//     }
+//   };
 
-  // Handle metadata submit for the current file
-  const handleMetadataSubmit = async (metadata: { title: string; isrc?: string; commercial_release: string }) => {
-    const fileState = files[currentIndex];
-    if (!fileState.songId) return;
-    await updateSongMetadata(fileState.songId, metadata);
-    setShowMetadataForm(false);
-    setCurrentIndex(prev => prev + 1);
-    setIsUploading(false);
-    // Start next upload if any
-    if (currentIndex + 1 < files.length) {
-      uploadNextFile(currentIndex + 1);
-    }
-  };
+//   // Handle metadata submit for the current file
+//   const handleMetadataSubmit = async (metadata: { title: string; isrc?: string; commercial_release: string }) => {
+//     const fileState = files[currentIndex];
+//     if (!fileState.songId) return;
+//     await updateSongMetadata(fileState.songId, metadata);
+//     setShowMetadataForm(false);
+//     setCurrentIndex(prev => prev + 1);
+//     setIsUploading(false);
+//     // Start next upload if any
+//     if (currentIndex + 1 < files.length) {
+//       uploadNextFile(currentIndex + 1);
+//     }
+//   };
 
-  // Start batch upload
-  const startBatchUpload = () => {
-    if (files.length > 0) {
-      uploadNextFile(0);
-    }
-  };
+//   // Start batch upload
+//   const startBatchUpload = () => {
+//     if (files.length > 0) {
+//       uploadNextFile(0);
+//     }
+//   };
 
-  // Overall progress
-  const completed = files.filter(f => f.status === 'completed').length;
-  const overallProgress = files.length > 0 ? (completed / files.length) * 100 : 0;
+//   // Overall progress
+//   const completed = files.filter(f => f.status === 'completed').length;
+//   const overallProgress = files.length > 0 ? (completed / files.length) * 100 : 0;
 
-  return (
-    <div className="bg-gray-50 rounded-lg border-2 border-dashed border-gray-200 p-4 md:p-6 mt-8">
-      <h2 className="text-lg font-semibold text-gray-900 mb-3 md:mb-4 text-center">Batch Upload Your Music</h2>
-      <input type="file" multiple accept=".mp3,.wav,.aac,.flac" onChange={handleBatchFileSelect} />
-      <button
-        className="mt-4 px-4 py-2 bg-blue-600 text-white rounded"
-        onClick={startBatchUpload}
-        disabled={isUploading || files.length === 0}
-      >
-        Start Batch Upload
-      </button>
-      <div className="mt-4">
-        <div>Overall Progress: {Math.round(overallProgress)}%</div>
-        <div className="w-full bg-gray-200 rounded-full h-3">
-          <div
-            className="bg-blue-600 h-3 rounded-full transition-all duration-300"
-            style={{ width: `${overallProgress}%` }}
-          ></div>
-        </div>
-      </div>
-      <div className="mt-4 space-y-2">
-        {files.map((f, i) => (
-          <div key={i} className="bg-white p-2 rounded shadow">
-            <div>{f.file.name}</div>
-            <div>Status: {f.status}</div>
-            <div>Progress: {f.progress}%</div>
-            {f.status === 'error' && <div className="text-red-600">{f.error}</div>}
-          </div>
-        ))}
-      </div>
-      {/* Show metadata form for the current file after upload */}
-      {showMetadataForm && files[currentIndex] && files[currentIndex].status === 'completed' && (
-        <SongMetadataForm
-          onSubmit={handleMetadataSubmit}
-          onCancel={() => {}}
-          initialTitle={files[currentIndex].file.name.replace(/\.[^/.]+$/, '')}
-          isLoading={isUploading}
-        />
-      )}
-    </div>
-  );
-};
+//   return (
+//     <div className="bg-gray-50 rounded-lg border-2 border-dashed border-gray-200 p-4 md:p-6 mt-8">
+//       <h2 className="text-lg font-semibold text-gray-900 mb-3 md:mb-4 text-center">Batch Upload Your Music</h2>
+//       <input type="file" multiple accept=".mp3,.wav,.aac,.flac" onChange={handleBatchFileSelect} />
+//       <button
+//         className="mt-4 px-4 py-2 bg-blue-600 text-white rounded"
+//         onClick={startBatchUpload}
+//         disabled={isUploading || files.length === 0}
+//       >
+//         Start Batch Upload
+//       </button>
+//       <div className="mt-4">
+//         <div>Overall Progress: {Math.round(overallProgress)}%</div>
+//         <div className="w-full bg-gray-200 rounded-full h-3">
+//           <div
+//             className="bg-blue-600 h-3 rounded-full transition-all duration-300"
+//             style={{ width: `${overallProgress}%` }}
+//           ></div>
+//         </div>
+//       </div>
+//       <div className="mt-4 space-y-2">
+//         {files.map((f, i) => (
+//           <div key={i} className="bg-white p-2 rounded shadow">
+//             <div>{f.file.name}</div>
+//             <div>Status: {f.status}</div>
+//             <div>Progress: {f.progress}%</div>
+//             {f.status === 'error' && <div className="text-red-600">{f.error}</div>}
+//           </div>
+//         ))}
+//       </div>
+//       {/* Show metadata form for the current file after upload */}
+//       {showMetadataForm && files[currentIndex] && files[currentIndex].status === 'completed' && (
+//         <SongMetadataForm
+//           onSubmit={handleMetadataSubmit}
+//           onCancel={() => {}}
+//           initialTitle={files[currentIndex].file.name.replace(/\.[^/.]+$/, '')}
+//           isLoading={isUploading}
+//         />
+//       )}
+//     </div>
+//   );
+// };
 
-// --- Add the new batch upload section below the existing UI ---
+// // --- Add the new batch upload section below the existing UI ---

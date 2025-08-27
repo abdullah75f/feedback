@@ -83,9 +83,11 @@ export function useBatchFileUpload() {
     }
     setUploadSession(prev => ({ ...prev, isUploading: false }));
     setSelectedFile(null);
-    // setFiles([]);
+    // Clear the upload session to hide the progress UI
+    setUploadSession({ files: [], totalProgress: 0, isUploading: false });
     uploadedSongIdsRef.current = [];
-    window.location.reload();
+    // Trigger a custom event to refresh the songs list instead of reloading the page
+    window.dispatchEvent(new CustomEvent('batchUploadComplete'));
   };
 
   // Cancel current file (from metadata form)

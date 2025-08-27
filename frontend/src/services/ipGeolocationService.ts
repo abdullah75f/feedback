@@ -204,10 +204,11 @@ export const getLocationWithFallback = async (): Promise<IPLocationData | null> 
       return locationData;
       
     } catch (error) {
-      console.log('❌ Browser geolocation failed, trying IP-based fallback...');
+      console.log('❌ Browser geolocation failed, IP-based fallback commented out...');
     }
   }
   
-  // Fallback to IP-based geolocation
-  return await getIPBasedLocation();
+  // IP-based geolocation commented out
+  // return await getIPBasedLocation();
+  return null;
 };

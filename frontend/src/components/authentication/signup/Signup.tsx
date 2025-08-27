@@ -14,7 +14,7 @@ const collectionSocieties = [
   { value: 'GEMA', label: 'GEMA' },
   { value: 'BMI', label: 'BMI' },
   { value: 'SESAC', label: 'SESAC' },
-  { value: 'NA', label: 'N/A' },
+  { value: 'N/A', label: 'N/A' },
   { value: 'BUMA', label: 'BUMA' },
   { value: 'SABAM', label: 'SABAM' },
   { value: 'KODA', label: 'KODA' },

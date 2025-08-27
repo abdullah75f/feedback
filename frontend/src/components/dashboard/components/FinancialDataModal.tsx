@@ -55,9 +55,9 @@ export const FinancialDataModal = ({
 
   return (
     <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-start justify-center pt-8 p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[85vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-md w-full max-h-[80vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
         {/* Header */}
-        <div className="p-6 border-b border-gray-200 flex-shrink-0">
+        <div className="p-4 border-b border-gray-200 flex-shrink-0">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-gray-900">
               Financial Information
@@ -77,14 +77,14 @@ export const FinancialDataModal = ({
         </div>
 
         {/* Content - Scrollable */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="space-y-6 pb-4">
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="space-y-3 pb-2">
             {/* Currency Selection */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Currency
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1">
                 {getCurrencyOptions().map((option) => (
                   <button
                     key={option.value}
@@ -134,8 +134,8 @@ export const FinancialDataModal = ({
 
             {/* Summary */}
             {financial.grossTicketSales > 0 && (
-              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                <div className="text-sm text-green-600 mb-1">Summary</div>
+              <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                <div className="text-sm text-green-600 mb-0.5">Summary</div>
                 <div className="font-medium text-green-800">
                   Total: {formatDisplayAmount()}
                 </div>
@@ -145,7 +145,7 @@ export const FinancialDataModal = ({
         </div>
 
         {/* Footer - Fixed */}
-        <div className="p-6 pb-6 border-t border-gray-200 bg-gray-50 flex-shrink-0">
+        <div className="p-4 pb-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
           <div className="flex space-x-3">
             <button
               onClick={onBack}

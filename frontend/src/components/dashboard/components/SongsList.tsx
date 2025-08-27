@@ -410,7 +410,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong: _onEditSong, o
   return (
     <div className="bg-white rounded-lg shadow">
       {/* Header with search and filters */}
-      <div className="p-6 border-b border-gray-200">
+      <div className="p-4 border-b border-gray-200">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h2 className="text-lg font-semibold text-gray-900">
             Your Songs ({visibleSongs.length})
@@ -503,7 +503,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong: _onEditSong, o
         ) : (
           <div className="space-y-3">
             {visibleSongs.map(song => (
-              <div key={song.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:border-gray-300 hover:shadow-md transition-all duration-200">
+              <div key={song.id} className="bg-white border border-gray-200 rounded-lg p-3 hover:border-gray-300 hover:shadow-md transition-all duration-200">
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-4 flex-1 min-w-0">
                     <button
@@ -674,7 +674,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong: _onEditSong, o
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="px-6 py-3 border-t border-gray-200">
+        <div className="px-4 py-2 border-t border-gray-200">
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-700">
               Showing page {page} of {totalPages}
