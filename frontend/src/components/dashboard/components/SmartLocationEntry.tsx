@@ -33,7 +33,7 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [locationSuggestions, setLocationSuggestions] = useState<LocationResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<LocationResult | null>(null);
+  // const [selectedLocation, setSelectedLocation] = useState<LocationResult | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
 
@@ -41,7 +41,7 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
   const resetState = () => {
     setSearchQuery('');
     setLocationSuggestions([]);
-    setSelectedLocation(null);
+    // setSelectedLocation(null);
     setErrors([]);
     setShowDropdown(false);
     setIsSearching(false);
@@ -67,14 +67,14 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
     if (currentLocation && isVisible) {
       const locationText = `${currentLocation.city || ''}, ${currentLocation.country || ''}`.replace(/^, |, $/, '');
       setSearchQuery(locationText);
-      setSelectedLocation({
-        name: currentLocation.city || '',
-        country: currentLocation.country || '',
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
-        display_name: locationText,
-        type: 'city_only'
-      });
+      // setSelectedLocation({
+      //   name: currentLocation.city || '',
+      //   country: currentLocation.country || '',
+      //   latitude: currentLocation.latitude,
+      //   longitude: currentLocation.longitude,
+      //   display_name: locationText,
+      //   type: 'city_only'
+      // });
     }
   }, [currentLocation, isVisible]);
 
@@ -212,7 +212,7 @@ export const SmartLocationEntry: React.FC<SmartLocationEntryProps> = ({
   }, []);
 
   const selectLocation = (location: LocationResult) => {
-    setSelectedLocation(location);
+    // setSelectedLocation(location);
     setSearchQuery(location.display_name);
     setShowDropdown(false);
     setLocationSuggestions([]);

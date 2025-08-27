@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../../../assets/Round Logo.png';
 import BasicFields from './BasicFields';
 import ArtistFields from './ArtistFields';
-import { signupUser, getGoogleAuthUrl, googleAuthCallback } from '../../../api/api';
+import { signupUser, getGoogleAuthUrl } from '../../../api/api';
 
 const collectionSocieties = [
   { value: 'ASCAP', label: 'ASCAP' },
@@ -14,7 +14,7 @@ const collectionSocieties = [
   { value: 'GEMA', label: 'GEMA' },
   { value: 'BMI', label: 'BMI' },
   { value: 'SESAC', label: 'SESAC' },
-  { value: 'NA', label: 'N/A' },
+  { value: 'N/A', label: 'N/A' },
   { value: 'BUMA', label: 'BUMA' },
   { value: 'SABAM', label: 'SABAM' },
   { value: 'KODA', label: 'KODA' },

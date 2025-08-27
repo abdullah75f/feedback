@@ -3,8 +3,8 @@ import { uploadSong, updateSongMetadata, deleteSong } from '../../../api/api';
 import type { FileUploadState, UploadSession } from '../../../types/song';
 
 export function useBatchFileUpload() {
-  const [files, setFiles] = useState<FileUploadState[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // const [files, setFiles] = useState<FileUploadState[]>([]);
+  // const [currentIndex, setCurrentIndex] = useState(0);
   const [showMetadataForm, setShowMetadataForm] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSession, setUploadSession] = useState<UploadSession>({ files: [], totalProgress: 0, isUploading: false });
@@ -44,8 +44,8 @@ export function useBatchFileUpload() {
       progress: 0,
       status: 'pending',
     }));
-    setFiles(fileStates);
-    setCurrentIndex(0);
+    // setFiles(fileStates);
+    // setCurrentIndex(0);
     setShowMetadataForm(false);
     uploadedSongIdsRef.current = [];
     startSequentialBatchUpload(fileStates.map(f => f.file));
@@ -83,9 +83,11 @@ export function useBatchFileUpload() {
     }
     setUploadSession(prev => ({ ...prev, isUploading: false }));
     setSelectedFile(null);
-    setFiles([]);
+    // Clear the upload session to hide the progress UI
+    setUploadSession({ files: [], totalProgress: 0, isUploading: false });
     uploadedSongIdsRef.current = [];
-    window.location.reload();
+    // Trigger a custom event to refresh the songs list instead of reloading the page
+    window.dispatchEvent(new CustomEvent('batchUploadComplete'));
   };
 
   // Cancel current file (from metadata form)
@@ -117,7 +119,7 @@ export function useBatchFileUpload() {
     setUploadSession({ files: [], totalProgress: 0, isUploading: false });
     setShowMetadataForm(false);
     setSelectedFile(null);
-    setFiles([]);
+    // setFiles([]);
     setIsUploading(false);
     uploadedSongIdsRef.current = [];
   };

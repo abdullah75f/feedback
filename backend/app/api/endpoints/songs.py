@@ -973,14 +973,19 @@ async def update_song_metadata_endpoint(
             logger.info(f"Song {song_id} was flagged as duplicate - preserving FLAGGED status")
             # Don't change the status, keep it as FLAGGED
         else:
-            # Only set status to PENDING if there's no AudD data (new upload)
-            # If there's AudD data, preserve the existing status from reupload
-            if not has_audd_data:
+            # Handle commercial release status
+            if metadata.commercial_release == CommercialReleaseStatus.NO:
+                # If commercial release is NO, set status to PENDING (no verification needed)
+                logger.info(f"Commercial release set to NO for song {song_id} - setting status to PENDING")
                 await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
-            
-            # Check if commercial_release was changed to YES and trigger verification
-            # Only run verification if there's no existing AudD data (to preserve reupload results)
-            if metadata.commercial_release == CommercialReleaseStatus.YES and not has_audd_data:
+            elif metadata.commercial_release == CommercialReleaseStatus.YES and not has_audd_data:
+                # Only set status to PENDING if there's no AudD data (new upload)
+                # If there's AudD data, preserve the existing status from reupload
+                if not has_audd_data:
+                    await update_song_status(session, song_id, current_user.id, SongStatus.PENDING)
+                
+                # Check if commercial_release was changed to YES and trigger verification
+                # Only run verification if there's no existing AudD data (to preserve reupload results)
                 logger.info(f"Commercial release changed to YES for song {song_id} - triggering verification")
                 try:
                     # Get user info

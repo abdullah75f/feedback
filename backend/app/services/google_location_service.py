@@ -132,11 +132,10 @@ class GoogleLocationService:
             return None
         
         try:
-            url = f"{self.base_url}/place/textsearch/json"
+            url = "https://maps.googleapis.com/maps/api/place/textsearch/json"
             params = {
                 'query': query,
-                'key': self.api_key,
-                'type': 'geocode'
+                'key': self.api_key
             }
             
             async with aiohttp.ClientSession() as session:

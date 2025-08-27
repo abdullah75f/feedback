@@ -2,18 +2,18 @@ import waveBlack  from "../../../assets/Wave_Motion_black.mp4";
 import waveWhite from '../../../assets/Wave_Motion_white.mp4';
 
 // Static audio bars icon
-const AudioBarsIcon = ({ isRecording }: { isRecording?: boolean }) => (
-  <svg width="64" height="32" viewBox="0 0 64 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="12" width="4" height="8" rx="2" fill={isRecording ? "#8B5CF6" : "#D1D5DB"}/>
-    <rect x="8" y="4" width="4" height="24" rx="2" fill={isRecording ? "#06B6D4" : "#D1D5DB"}/>
-    <rect x="16" y="16" width="4" height="16" rx="2" fill={isRecording ? "#10B981" : "#D1D5DB"}/>
-    <rect x="24" y="8" width="4" height="16" rx="2" fill={isRecording ? "#F59E0B" : "#D1D5DB"}/>
-    <rect x="32" y="20" width="4" height="12" rx="2" fill={isRecording ? "#EF4444" : "#D1D5DB"}/>
-    <rect x="40" y="0" width="4" height="32" rx="2" fill={isRecording ? "#8B5CF6" : "#D1D5DB"}/>
-    <rect x="48" y="12" width="4" height="20" rx="2" fill={isRecording ? "#06B6D4" : "#D1D5DB"}/>
-    <rect x="56" y="16" width="4" height="16" rx="2" fill={isRecording ? "#10B981" : "#D1D5DB"}/>
-  </svg>
-);
+// const AudioBarsIcon = ({ isRecording }: { isRecording?: boolean }) => (
+//   <svg width="64" height="32" viewBox="0 0 64 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+//     <rect x="0" y="12" width="4" height="8" rx="2" fill={isRecording ? "#8B5CF6" : "#D1D5DB"}/>
+//     <rect x="8" y="4" width="4" height="24" rx="2" fill={isRecording ? "#06B6D4" : "#D1D5DB"}/>
+//     <rect x="16" y="16" width="4" height="16" rx="2" fill={isRecording ? "#10B981" : "#D1D5DB"}/>
+//     <rect x="24" y="8" width="4" height="16" rx="2" fill={isRecording ? "#F59E0B" : "#D1D5DB"}/>
+//     <rect x="32" y="20" width="4" height="12" rx="2" fill={isRecording ? "#EF4444" : "#D1D5DB"}/>
+//     <rect x="40" y="0" width="4" height="32" rx="2" fill={isRecording ? "#8B5CF6" : "#D1D5DB"}/>
+//     <rect x="48" y="12" width="4" height="20" rx="2" fill={isRecording ? "#06B6D4" : "#D1D5DB"}/>
+//     <rect x="56" y="16" width="4" height="16" rx="2" fill={isRecording ? "#10B981" : "#D1D5DB"}/>
+//   </svg>
+// );
 
 // Live audio visualizer component (replaced with client-provided video)
 export const LiveAudioVisualizer = ({ isRecording, isPaused = false }: { isRecording: boolean; isPaused?: boolean }) => {

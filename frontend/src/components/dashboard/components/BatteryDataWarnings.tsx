@@ -16,13 +16,13 @@ export const BatteryDataWarnings: React.FC<BatteryDataWarningsProps> = ({
     dataUsage,
     warnings,
     dismissWarning,
-    getBatteryTimeEstimate
+    // getBatteryTimeEstimate
   } = useBatteryDataMonitor();
 
   const [showBatteryModal, setShowBatteryModal] = useState(false);
   const [showDataModal, setShowDataModal] = useState(false);
 
-  const batteryTimeRemaining = getBatteryTimeEstimate();
+  // const batteryTimeRemaining = getBatteryTimeEstimate();
   const sessionDataUsage = dataUsage.estimatedSessionUsage;
 
   // Show modal when warnings appear

@@ -21,63 +21,63 @@ interface SongsListProps {
 // interface Song extends BaseSong { file_path: string; encrypted_key: string; }
 
 // Use browser-compatible base64 and buffer logic
-function base64ToUint8Array(base64: string) {
-  const binary_string = window.atob(base64);
-  const len = binary_string.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary_string.charCodeAt(i);
-  }
-  return bytes;
-}
+// function base64ToUint8Array(base64: string) {
+//   const binary_string = window.atob(base64);
+//   const len = binary_string.length;
+//   const bytes = new Uint8Array(len);
+//   for (let i = 0; i < len; i++) {
+//     bytes[i] = binary_string.charCodeAt(i);
+//   }
+//   return bytes;
+// }
 
-function uint8ArrayToBase64(bytes: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return window.btoa(binary);
-}
+// function uint8ArrayToBase64(bytes: Uint8Array) {
+//   let binary = '';
+//   for (let i = 0; i < bytes.byteLength; i++) {
+//     binary += String.fromCharCode(bytes[i]);
+//   }
+//   return window.btoa(binary);
+// }
 
 // Replace the old stringToUint8Array with a binary-safe version
-function binaryStringToUint8Array(binary: string) {
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary.charCodeAt(i) & 0xff;
-  }
-  return bytes;
-}
+// function binaryStringToUint8Array(binary: string) {
+//   const len = binary.length;
+//   const bytes = new Uint8Array(len);
+//   for (let i = 0; i < len; i++) {
+//     bytes[i] = binary.charCodeAt(i) & 0xff;
+//   }
+//   return bytes;
+// }
 
-function uint8ToBase64(bytes: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return window.btoa(binary);
-}
+// function uint8ToBase64(bytes: Uint8Array) {
+//   let binary = '';
+//   for (let i = 0; i < bytes.byteLength; i++) {
+//     binary += String.fromCharCode(bytes[i]);
+//   }
+//   return window.btoa(binary);
+// }
 
 // Helper to convert hex string to Uint8Array
-function hexToUint8Array(hex: string) {
-  if (hex.length % 2 !== 0) throw new Error('Invalid hex string');
-  const arr = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < hex.length; i += 2) {
-    arr[i / 2] = parseInt(hex.substr(i, 2), 16);
-  }
-  return arr;
-}
+// function hexToUint8Array(hex: string) {
+//   if (hex.length % 2 !== 0) throw new Error('Invalid hex string');
+//   const arr = new Uint8Array(hex.length / 2);
+//   for (let i = 0; i < hex.length; i += 2) {
+//     arr[i / 2] = parseInt(hex.substr(i, 2), 16);
+//   }
+//   return arr;
+// }
 
 // Add a hook to detect mobile
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 640);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-  return isMobile;
-}
+// function useIsMobile() {
+//   const [isMobile, setIsMobile] = useState(false);
+//   useEffect(() => {
+//     const checkMobile = () => setIsMobile(window.innerWidth < 640);
+//     checkMobile();
+//     window.addEventListener('resize', checkMobile);
+//     return () => window.removeEventListener('resize', checkMobile);
+//   }, []);
+//   return isMobile;
+// }
 
 // Add this modal component inside SongsList (before the return statement)
 const EditMetadataModal = ({ song, open, onClose, onSave }: { song: Song | null, open: boolean, onClose: () => void, onSave: () => void }) => {
@@ -151,21 +151,21 @@ const EditMetadataModal = ({ song, open, onClose, onSave }: { song: Song | null,
   );
 };
 
-export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, refreshTrigger }) => {
+export const SongsList: React.FC<SongsListProps> = ({ onEditSong: _onEditSong, onRefresh, refreshTrigger }) => {
   const [songs, setSongs] = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalSongs, setTotalSongs] = useState(0);
+  // const [totalSongs, setTotalSongs] = useState(0);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
-  const [audioDuration, setAudioDuration] = useState<number>(0);
+  // const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
+  // const [audioDuration, setAudioDuration] = useState<number>(0);
   const [deletingSongId, setDeletingSongId] = useState<string | null>(null);
-  const isMobile = useIsMobile();
+  // const isMobile = useIsMobile();
 
   const loadSongs = async () => {
     try {
@@ -175,7 +175,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       if (response.ok) {
         setSongs(response.data.songs);
         setTotalPages(Math.ceil(response.data.total / 20));
-        setTotalSongs(response.data.total);
+        // setTotalSongs(response.data.total);
       } else {
         console.error('Failed to load songs:', response.data);
       }
@@ -256,7 +256,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
       setPlayingSongId(song.id);
       
       // Reset duration
-      setAudioDuration(0);
+      // setAudioDuration(0);
       
       // Audio loaded successfully
     } catch (err: any) {
@@ -410,7 +410,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
   return (
     <div className="bg-white rounded-lg shadow">
       {/* Header with search and filters */}
-      <div className="p-6 border-b border-gray-200">
+      <div className="p-4 border-b border-gray-200">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h2 className="text-lg font-semibold text-gray-900">
             Your Songs ({visibleSongs.length})
@@ -503,7 +503,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
         ) : (
           <div className="space-y-3">
             {visibleSongs.map(song => (
-              <div key={song.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:border-gray-300 hover:shadow-md transition-all duration-200">
+              <div key={song.id} className="bg-white border border-gray-200 rounded-lg p-3 hover:border-gray-300 hover:shadow-md transition-all duration-200">
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-4 flex-1 min-w-0">
                     <button
@@ -647,21 +647,21 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
                 {playingSongId === song.id && audioUrl && (
                   <div className="mt-3 pt-3 border-t border-gray-100">
                     <audio 
-                      ref={setAudioRef}
+                      // ref={setAudioRef}
                       controls 
                       src={audioUrl} 
                       className="w-full"
-                      onLoadedMetadata={(e) => {
-                        const audio = e.target as HTMLAudioElement;
-                        setAudioDuration(audio.duration);
+                      onLoadedMetadata={(_e) => {
+                        // const audio = e.target as HTMLAudioElement;
+                        // setAudioDuration(audio.duration);
                       }}
-                      onError={(e) => {
-                        const audio = e.target as HTMLAudioElement;
-                        console.error('Audio error:', audio.error);
-                        console.error('Audio error details:', {
-                          code: audio.error?.code,
-                          message: audio.error?.message
-                        });
+                      onError={(_e) => {
+                        // const audio = e.target as HTMLAudioElement;
+                        // console.error('Audio error:', audio.error);
+                        // console.error('Audio error details:', {
+                        //   code: audio.error?.code,
+                        //   message: audio.error?.message
+                        // });
                       }}
                     />
                   </div>
@@ -674,7 +674,7 @@ export const SongsList: React.FC<SongsListProps> = ({ onEditSong, onRefresh, ref
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="px-6 py-3 border-t border-gray-200">
+        <div className="px-4 py-2 border-t border-gray-200">
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-700">
               Showing page {page} of {totalPages}

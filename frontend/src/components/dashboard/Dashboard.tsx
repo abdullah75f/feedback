@@ -56,7 +56,7 @@ export default function Dashboard() {
     navigate(`/dashboard?tab=${tab}`);
   };
 
-  const handleSongUploaded = (song: Song) => {
+  const handleSongUploaded = (_song: Song) => {
     // Trigger refresh of songs list immediately with a small delay
     setTimeout(() => {
       setRefreshTrigger(prev => prev + 1);
@@ -64,7 +64,7 @@ export default function Dashboard() {
 
   };
 
-  const handleEditSong = (song: Song) => {
+  const handleEditSong = (_song: Song) => {
     // TODO: Implement edit functionality
 
   };

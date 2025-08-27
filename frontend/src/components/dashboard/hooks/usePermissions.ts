@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getLocationWithFallback } from '../../../services/ipGeolocationService';
+// import { getLocationWithFallback } from '../../../services/ipGeolocationService';
+import { getGoogleEnhancedLocation } from '../../../services/googleGeolocationService';
 
 interface PermissionStatus {
   microphone: 'granted' | 'denied' | 'prompt' | 'not-supported';
@@ -100,9 +101,21 @@ export const usePermissions = () => {
         return { granted: false };
       }
 
-      console.log('📍 Requesting location permission (will show prompt)...');
+      console.log('📍 Requesting location permission with Google enhanced geolocation...');
 
-      // Chrome-specific optimization: Try with different strategies
+      // Try Google enhanced geolocation first
+      try {
+        const googleLocation = await getGoogleEnhancedLocation();
+        console.log('✅ Google enhanced geolocation successful:', googleLocation);
+        setPermissions(prev => ({ ...prev, location: 'granted' }));
+        setError(null);
+        setLocationData(googleLocation);
+        return { granted: true, locationData: googleLocation };
+      } catch (googleError) {
+        console.log('❌ Google enhanced geolocation failed, trying fallback strategies...');
+      }
+
+      // Fallback to original strategies if Google enhanced fails
       const tryLocationWithStrategy = (strategy: 'quick' | 'standard' | 'fallback') => {
         const configs = {
           quick: { timeout: 2000, enableHighAccuracy: false, maximumAge: 300000 },
@@ -160,18 +173,18 @@ export const usePermissions = () => {
         return { granted: true };
       }
       
-      // Strategy 4: IP-based geolocation (when CoreLocation fails)
-      console.log('🌐 CoreLocation failed, trying IP-based location...');
-      const ipLocation = await getLocationWithFallback();
-      if (ipLocation) {
-        console.log('✅ IP-based location successful');
-        console.log('📍 Storing location data in usePermissions:', ipLocation);
-        // Store the location data
-        setLocationData(ipLocation);
-        // Set location permission as granted even though we're using IP-based location
-        setPermissions(prev => ({ ...prev, location: 'granted' }));
-        return { granted: true, locationData: ipLocation };
-      }
+      // Strategy 4: IP-based geolocation (when CoreLocation fails) - COMMENTED OUT
+      // console.log('🌐 CoreLocation failed, trying IP-based location...');
+      // const ipLocation = await getLocationWithFallback();
+      // if (ipLocation) {
+      //   console.log('✅ IP-based location successful');
+      //   console.log('📍 Storing location data in usePermissions:', ipLocation);
+      //   // Store the location data
+      //   setLocationData(ipLocation);
+      //   // Set location permission as granted even though we're using IP-based location
+      //   setPermissions(prev => ({ ...prev, location: 'granted' }));
+      //   return { granted: true, locationData: ipLocation };
+      // }
       
       // All strategies failed
       console.error('❌ All location strategies failed');

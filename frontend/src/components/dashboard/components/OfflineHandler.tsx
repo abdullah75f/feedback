@@ -5,17 +5,17 @@ interface OfflineHandlerProps {
 }
 
 const OfflineHandler: React.FC<OfflineHandlerProps> = ({ children }) => {
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  // const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [showOfflineBanner, setShowOfflineBanner] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => {
-      setIsOnline(true);
+      // setIsOnline(true);
       setShowOfflineBanner(false);
     };
 
     const handleOffline = () => {
-      setIsOnline(false);
+      // setIsOnline(false);
       setShowOfflineBanner(true);
     };
 
