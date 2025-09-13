@@ -1,0 +1,9 @@
+model:
+  shingling:
+    len: 20
+    hop: 5
+    proc: 30
+  scoring:
+    time_context: 60
+    K: 7
+    confidence_min: 0.3

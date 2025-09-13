@@ -110,3 +110,9 @@ class AudDMetadataResponse(BaseModel):
     confidence: Optional[float]
     verified: bool
     needs_review: bool 
+
+class Mp3Chunk(BaseModel):
+    lat: Optional[float]
+    lon: Optional[float]
+    mp3: str
+    n_samples: int

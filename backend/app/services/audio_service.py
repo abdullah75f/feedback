@@ -17,16 +17,18 @@ class AudioProcessingService:
         self.max_file_size = 100 * 1024 * 1024  # 100MB
         self.max_session_size = 1024 * 1024 * 1024  # 1GB
         
-    def validate_audio_file(self, file_path: str, file_size: int, mime_type: str = None) -> Tuple[bool, str]:
+    def validate_audio_file(self, file_path: str, file_size: int, mime_type: str = None, max_file_size: int=0) -> Tuple[bool, str]:
         """Validate audio file format, size, and optionally MIME type"""
+        if max_file_size == 0:
+            max_file_size = self.max_file_size
         try:
             # Check MIME type if provided
             if mime_type is not None:
                 if not mime_type.startswith('audio/'):
                     return False, f"Invalid MIME type: {mime_type}. Only audio files are allowed."
             # Check file size
-            if file_size > self.max_file_size:
-                return False, f"File size {file_size} exceeds maximum allowed size of {self.max_file_size}"
+            if file_size > max_file_size:
+                return False, f"File size {file_size} exceeds maximum allowed size of {max_file_size}"
             # Check file extension
             file_ext = Path(file_path).suffix.lower()
             if file_ext not in self.supported_formats:

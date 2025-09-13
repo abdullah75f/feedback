@@ -108,8 +108,9 @@ async def get_songs_by_user(
         total_count = len(count_result.all())
         
         # Add pagination
-        offset = (page - 1) * per_page
-        query = query.offset(offset).limit(per_page)
+        if page > 0:
+            offset = (page - 1) * per_page
+            query = query.offset(offset).limit(per_page)
         
         # Order by created_at descending
         query = query.order_by(Song.created_at.desc())

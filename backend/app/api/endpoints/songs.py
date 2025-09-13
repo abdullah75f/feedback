@@ -9,7 +9,7 @@ from app.models.user import User
 from app.models.song import Song, SongStatus, CommercialReleaseStatus
 from app.schemas.song import (
     SongResponse, SongListResponse, SongUploadRequest, SongMetadataUpdate,
-    UploadProgressResponse, AudDMetadataResponse
+    UploadProgressResponse, AudDMetadataResponse, Mp3Chunk
 )
 from app.crud.song import (
     create_song, get_songs_by_user, get_song_by_id, update_song_metadata,
@@ -18,16 +18,14 @@ from app.crud.song import (
 )
 from app.services.audio_service import audio_service
 from app.services.audd_service import audd_service
+from app.services.version_id_service import v_id_service
 from app.services.s3_service import s3_service
 import tempfile
-import os
+import sys, os
 import logging
 from typing import Optional, List
-import json
 import binascii
-import requests
 from datetime import datetime, timezone
-import os
 import io
 import boto3
 
@@ -88,7 +86,7 @@ async def verify_song_background(song_id: str, user_id: str):
                 try:
                     audd_result = await audd_service.recognize_song(
                         audio_url=s3_url,  # Pass S3 URL
-                        artist_name=user.username,
+                        artist_name=user.artist_band_name,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
                         nonce=nonce
@@ -289,7 +287,7 @@ async def run_verification_sync(session: AsyncSession, song_id: str, user_id: st
         try:
             audd_result = await audd_service.recognize_song(
                 audio_url=s3_url,
-                artist_name=user.username,
+                artist_name=user.artist_band_name,
                 isrc=song.isrc,
                 encryption_key=song.encrypted_key,
                 nonce=nonce
@@ -441,8 +439,17 @@ async def upload_song(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db)
 ):
+    import numpy as np
+    import scipy.io as sio
     """Upload a new song file with metadata"""
     try:
+        if v_id_service.is_live_recording(current_user.id):
+            logger.error(f"Tried to upload song while recording is in progress")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot upload song while recording"
+            )
+
         # Validate file
         if not file.filename:
             raise HTTPException(
@@ -468,33 +475,36 @@ async def upload_song(
                 )
         
         # Save uploaded file temporarily
-        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_file:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_audio_in_file:
             content = await file.read()
-            temp_file.write(content)
-            temp_file_path = temp_file.name
+            temp_audio_in_file.write(content)
+            temp_audio_in_file_path = temp_audio_in_file.name
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix="mat") as temp_embedding_file:
+            temp_embedding_file_path = temp_embedding_file.name
 
         try:
             # Validate file (including MIME type)
-            is_valid, validation_message = audio_service.validate_audio_file(temp_file_path, len(content), file.content_type)
+            is_valid, validation_message = audio_service.validate_audio_file(temp_audio_in_file_path, len(content), file.content_type)
             if not is_valid:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=validation_message
                 )
-            # Process audio file
-            processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_file_path)
+            # Validate and encrypt audio file
+            processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_audio_in_file_path)
             
             if not processing_success:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Audio processing failed: {processing_message}"
                 )
-            
-            # Upload to S3
-            upload_success, cloud_url, cloud_data = s3_service.upload_file(
+
+            # Upload encrypted mp3 file and feature embedding features to S3
+            upload_success, mp3_data = s3_service.upload_song(
                 processing_result['encrypted_path'],
                 current_user.id,
-                f"{processing_result['file_hash']}.mp3"
+                processing_result['file_hash']
             )
 
             # Clean up encrypted file after upload
@@ -504,11 +514,8 @@ async def upload_song(
             if not upload_success:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to upload file to S3 storage"
+                    detail="Failed to upload mp3 file to S3 storage"
                 )
-            
-            # Use S3 URL as file path
-            cloud_path = cloud_url
             
             # Create song record with PENDING status
             song = await create_song(
@@ -516,7 +523,7 @@ async def upload_song(
                 user_id=current_user.id,
                 file_name=file.filename,
                 file_size=processing_result['original_size'],
-                s3_key=cloud_data.get('public_id'),  # Store S3 key instead of URL
+                s3_key=mp3_data.get('public_id'),  # Store S3 key instead of URL
                 encrypted_key=processing_result['encryption_key'],
                 title=title,
                 duration=processing_result['duration'],
@@ -524,10 +531,42 @@ async def upload_song(
                 commercial_release=commercial_release,
                 status=SongStatus.PENDING
             )
-            
             logger.info(f"Created song with S3 key: {song.s3_key}")
             logger.info(f"Expected file hash: {processing_result['file_hash']}")
             logger.info(f"File name: {file.filename}")
+
+
+            # Compute embedding features for file
+            embedding = np.array([])
+            try:
+                embedding = v_id_service.compute_features_and_add_song(current_user.id, temp_audio_in_file_path, song)
+                embedding = np.array(embedding, dtype=np.float32)
+                logger.info(f"embedding.shape: {embedding.shape}")
+                sio.savemat(temp_embedding_file_path, {"x":embedding})
+            except Exception as err:
+                logger.error(f"Error computing embedding: {err}")
+                s3_service.delete_file(song.s3_key) # Clean up mp3 file since this has failed
+
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Computing feature embedding failed: {err}"
+                )
+
+            # Upload embedding to s3
+            upload_success, embedding_data = s3_service.upload_embedding(
+                temp_embedding_file_path,
+                current_user.id,
+                processing_result['file_hash']
+            )
+            
+            if not upload_success:
+                s3_service.delete_file(song.s3_key) # Clean up mp3 file since this has failed
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to upload embedding file to S3 storage"
+                )
+            
+            logger.info(f"Successfully uploaded embedding of shape: {embedding.shape}")
             
             # Run verification only if commercial_release is YES
             logger.info(f"Commercial release value: {commercial_release}")
@@ -559,9 +598,10 @@ async def upload_song(
                         logger.error(f"Failed to import AudD service: {import_error}")
                         raise
                     
+                    
                     audd_result = await audd_service.recognize_song(
                         audio_url=s3_url,
-                        artist_name=user.username,
+                        artist_name=user.artist_band_name,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
                         nonce=nonce
@@ -724,8 +764,10 @@ async def upload_song(
             
         finally:
             # Clean up temporary file
-            if os.path.exists(temp_file_path):
-                os.unlink(temp_file_path)
+            if os.path.exists(temp_audio_in_file_path):
+                os.unlink(temp_audio_in_file_path)
+            if os.path.exists(temp_embedding_file_path):
+                os.unlink(temp_embedding_file_path)
                 
     except HTTPException:
         raise
@@ -735,6 +777,92 @@ async def upload_song(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error during upload"
         )
+
+
+
+
+@router.post("/uploadSetListAudio", status_code=status.HTTP_201_CREATED)
+async def upload_set_list_audio(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    import numpy as np
+    import scipy.io as sio
+    """Upload a new song file with metadata"""
+    try:
+        if v_id_service.is_live_recording(current_user.id):
+            logger.error(f"Tried to upload a new set list while recording is in progress")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot upload set list while recording"
+            )
+
+        # Validate file
+        if not file.filename:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No file provided"
+            )
+        
+        # Check file extension
+        file_ext = os.path.splitext(file.filename)[1].lower()
+        if file_ext not in audio_service.supported_formats:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported file format: {file_ext}"
+            )
+        
+        # Save uploaded file temporarily
+        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_audio_in_file:
+            content = await file.read()
+            temp_audio_in_file.write(content)
+
+        with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as temp_audio_out_file:
+            temp_audio_out_file.close()
+
+        try:
+            # Validate file (including MIME type)
+            is_valid, validation_message = audio_service.validate_audio_file(temp_audio_in_file.name, len(content), file.content_type, 1024**3)
+            if not is_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=validation_message
+                )
+            # Convert to standard format
+            conversion_success, conversion_message = audio_service.convert_to_standard_format(
+                temp_audio_in_file.name, temp_audio_out_file.name
+            )
+            if not conversion_success:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=conversion_message
+                )
+            import librosa
+            sr = 16000
+            x, _ = librosa.load(temp_audio_out_file.name, sr=sr)
+            ret = v_id_service.append_audio(current_user.id, x)
+            logger.info(f"Incorporated {x.size/sr} seconds into audio, now total length {ret/sr}")
+            logger.info("Computing blocks for pre-recorded set list...")
+            v_id_service.recompute_song_guess(current_user.id) ## TODO: A hack to get it to compute blocks (could make more elegant API)
+            logger.info("Finished computing blocks for pre-recorded set list...")
+
+        finally:
+            # Clean up temporary files
+            if os.path.exists(temp_audio_in_file.name):
+                os.unlink(temp_audio_in_file.name)
+            if os.path.exists(temp_audio_out_file.name):
+                os.unlink(temp_audio_out_file.name)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error uploading song: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error during upload"
+        )
+
 
 @router.get("/", response_model=SongListResponse)
 async def get_songs(
@@ -1009,7 +1137,7 @@ async def update_song_metadata_endpoint(
                     from app.services.audd_service import audd_service
                     audd_result = await audd_service.recognize_song(
                         audio_url=s3_url,
-                        artist_name=user.username,
+                        artist_name=user.artist_band_name,
                         isrc=song.isrc,
                         encryption_key=song.encrypted_key,
                         nonce=nonce
@@ -1165,8 +1293,17 @@ async def reupload_song(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db)
 ):
+    import numpy as np
+    import scipy.io as sio
     """Re-upload a new file for an existing song. After re-upload, require metadata update."""
     try:
+        if v_id_service.is_live_recording(current_user.id):
+            logger.error("Tried to re-upload song while recording is in progress")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot re-upload song while recording"
+            )
+
         # Check if song exists
         song = await get_song_by_id(session, song_id, current_user.id)
         if not song:
@@ -1174,6 +1311,7 @@ async def reupload_song(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found"
             )
+        logger.info(f"Attempting to remove old song with S3 key: {song.s3_key}")
         
         # Store original file information for potential revert
         original_file_info = {
@@ -1186,30 +1324,33 @@ async def reupload_song(
         
         # Save uploaded file temporarily
         file_ext = os.path.splitext(file.filename)[1].lower()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_file:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as temp_audio_in_file:
             content = await file.read()
-            temp_file.write(content)
-            temp_file_path = temp_file.name
+            temp_audio_in_file.write(content)
+            temp_audio_in_file_path = temp_audio_in_file.name
+        with tempfile.NamedTemporaryFile(delete=False, suffix="mat") as temp_embedding_file:
+            temp_embedding_file_path = temp_embedding_file.name
         try:
             # Validate file (including MIME type)
-            is_valid, validation_message = audio_service.validate_audio_file(temp_file_path, len(content), file.content_type)
+            is_valid, validation_message = audio_service.validate_audio_file(temp_audio_in_file_path, len(content), file.content_type)
             if not is_valid:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=validation_message
                 )
             # Process audio file
-            processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_file_path)
+            processing_success, processing_result, processing_message = audio_service.process_audio_file(temp_audio_in_file_path)
             if not processing_success:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Audio processing failed: {processing_message}"
                 )
-            # Upload to S3
-            upload_success, cloud_url, cloud_data = s3_service.upload_file(
+
+            # Upload encrypted mp3 file and feature embedding features to S3
+            upload_success, mp3_data = s3_service.upload_song(
                 processing_result['encrypted_path'],
                 current_user.id,
-                f"{processing_result['file_hash']}.mp3"
+                processing_result['file_hash']
             )
             # Clean up encrypted file after upload
             if os.path.exists(processing_result['encrypted_path']):
@@ -1219,13 +1360,16 @@ async def reupload_song(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Failed to upload file to S3 storage"
                 )
-            # Use S3 URL as file path
-            cloud_path = cloud_url
-            
+            old_s3_key = song.s3_key
+            new_s3_key = mp3_data.get('public_id')
+            logger.info(f"Created replacement song with S3 key: {new_s3_key}")
+            logger.info(f"Expected file hash: {processing_result['file_hash']}")
+            logger.info(f"File name: {file.filename}")
+
             # Update file info only - don't run AudD validation yet
             song.file_name = file.filename
             song.file_size = processing_result['original_size']
-            song.s3_key = cloud_data.get('public_id')
+            song.s3_key = new_s3_key
             song.encrypted_key = processing_result['encryption_key']
             song.duration = processing_result['duration']
             
@@ -1240,6 +1384,44 @@ async def reupload_song(
             # Update the timestamp to reflect the reupload
             song.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             
+            # Compute embedding features for file
+            embedding = np.array([])
+            try:
+                embedding = v_id_service.compute_features_and_add_song(current_user.id, temp_audio_in_file_path, song)
+                embedding = np.array(embedding, dtype=np.float32)
+                sio.savemat(temp_embedding_file_path, {"x":embedding})
+            except Exception as err:
+                logger.error(f"Error computing replacement embedding: {err}")
+                s3_service.delete_file(new_s3_key) # Clean up mp3 file since this has failed
+
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Computing feature embedding failed: {err}"
+                )
+
+            # Upload embedding to s3
+            upload_success, embedding_data = s3_service.upload_embedding(
+                temp_embedding_file_path,
+                current_user.id,
+                processing_result['file_hash']
+            )
+            
+            if not upload_success:
+                s3_service.delete_file(new_s3_key) # Clean up mp3 file since this has failed
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to upload embedding file to S3 storage"
+                )
+
+
+            # Delete the old song and embedding from s3
+            if song.s3_key:
+                logger.info(f"After re-upload, deleting old file from S3: {old_s3_key}")
+                s3_service.delete_file(old_s3_key)
+                s3_service.delete_file(old_s3_key[0:-3] + "mat")
+                # Delete old feature embedding
+                v_id_service.delete_song(current_user.id, old_s3_key)
+
             await session.commit()
             
             # Generate S3 URL and return song fields + nonce, but require metadata update on frontend
@@ -1251,12 +1433,16 @@ async def reupload_song(
             response_data['original_file_info'] = original_file_info  # Include original file info for revert
             return response_data
         finally:
-            if os.path.exists(temp_file_path):
-                os.unlink(temp_file_path)
+            if os.path.exists(temp_audio_in_file_path):
+                os.unlink(temp_audio_in_file_path)
+            if os.path.exists(temp_embedding_file_path):
+                os.unlink(temp_embedding_file_path)
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error re-uploading song: {e}")
+        exc_type, exc_obj, exc_tb = sys.exc_info()
+        fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
+        logger.error(f"Error re-uploading song: {e}, {exc_type}, {fname}:{exc_tb.tb_lineno}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error during re-upload"
@@ -1270,6 +1456,14 @@ async def delete_song_endpoint(
 ):
     """Delete a song"""
     try:
+        if v_id_service.is_live_recording(current_user.id):
+            logger.error("Tried to delete song while recording is in progress")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot delete song while recording"
+            )
+
+
         logger.info(f"Attempting to delete song {song_id} for user {current_user.id}")
         song = await get_song_by_id(session, song_id, current_user.id)
         if not song:
@@ -1278,9 +1472,17 @@ async def delete_song_endpoint(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found"
             )
+        else:
+            v_id_service.delete_song(current_user.id, song.s3_key)
+
         if song.s3_key:
-            logger.info(f"Deleting file from S3: {song.s3_key}")
-            s3_service.delete_file(song.s3_key)
+            mp3_key = song.s3_key
+            logger.info(f"Deleting file from S3: {mp3_key}")
+            s3_service.delete_file(mp3_key)
+            embedding_key = mp3_key[0:-3] + "mat"
+            logger.info(f"Deleting file from S3: {embedding_key}")
+            s3_service.delete_file(embedding_key)
+
         success = await delete_song(session, song_id, current_user.id)
         if not success:
             logger.error(f"Failed to delete song {song_id} from DB for user {current_user.id}")
@@ -1294,6 +1496,9 @@ async def delete_song_endpoint(
         raise
     except Exception as e:
         logger.error(f"Error deleting song: {e}")
+        logger.error(f"Error type: {type(e).__name__}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error"
@@ -1384,7 +1589,7 @@ async def verify_song_with_audd(
         try:
             audd_result = await audd_service.recognize_song(
                 audio_url=s3_url,  # Pass S3 URL
-                artist_name=user.username,  # Use username for comparison
+                artist_name=user.artist_band_name,  # Use username for comparison
                 isrc=song.isrc,
                 encryption_key=encryption_key,
                 nonce=nonce
@@ -1545,13 +1750,173 @@ async def revert_song_after_reupload(
         )
 
 
+@router.post("/enableLiveRecording")
+async def end_live_recording(
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        v_id_service.set_live_recording(current_user.id, True)
+    except Exception as e:
+        logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
+    
+@router.post("/disableLiveRecording")
+async def end_live_recording(
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        v_id_service.set_live_recording(current_user.id, False)
+    except Exception as e:
+        logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
 
 
+@router.post("/setupFeatureDatabase")
+async def setup_feature_database(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    import scipy.io as sio
+    id = current_user.id
+    logger.info(f"Setting up feature database for user {id}")
+    """Get user's songs with pagination and filtering"""
+    try:
+        ## Step 1: Get songs from sql database
+        songs, total_count = await get_songs_by_user(
+            session=session,
+            user_id=current_user.id,
+            page=0
+        )
+        logger.info(f"Found {total_count} songs for user with id {id}")
+        
+        ## Step 2: Download embedding features for songs that haven't been
+        ## loaded into the version ID service yet
+        any_new_songs = False
+        s3_client = None
+        for song in songs:
+            hash = song.s3_key[0:-4]
+            if v_id_service.has_song(id, song.s3_key):
+                logger.info(f"Already have embedding for song with hash {hash}")
+            else:
+                any_new_songs = True
+                embedding_key = f"{hash}.mat"
+                logger.info(f"Downloading embedding for song with key {embedding_key}")
+
+                # Download embedding file from S3 using boto3
+                if not s3_client:
+                    bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+                    region = os.getenv("AWS_S3_REGION", "eu-north-1")
+                    s3_client = boto3.client(
+                        's3',
+                        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                        region_name=region
+                    )
+                response = s3_client.get_object(Bucket=bucket_name, Key=embedding_key)
+                bytes = response['Body'].read()
+                logger.info(f"Downloaded {len(bytes)} bytes from S3")
+
+                # Extract embedding features numpy array from bytes
+                filename = ""
+                with tempfile.NamedTemporaryFile(delete=False, suffix="mat") as temp_embedding_file:
+                    temp_embedding_file.write(bytes)
+                    filename = temp_embedding_file.name
+                embedding = sio.loadmat(temp_embedding_file.name)["x"]
+                v_id_service.add_song_with_precomputed_features(id, song, embedding, reindex=False)
+                if os.path.exists(filename):
+                    os.unlink(filename)
+
+        
+        # Update nearest neighbors index
+        if any_new_songs:
+            v_id_service.reindex(id)
+
+            
+        
+    except Exception as e:
+        logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
 
 
+@router.post("/resetRecordedAudio")
+async def reset_recorded_audio(
+    current_user: User = Depends(get_current_user)
+):
+    id = current_user.id
+    logger.info(f"Starting live recording for user {id}")
+    """Get user's songs with pagination and filtering"""
+    try:
+        ## Step 1: Reset streaming audio for this user
+        v_id_service.reset_audio(id)
+        
+    except Exception as e:
+        logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
 
 
+@router.post("/postChunk")
+async def post_chunk(
+    chunk: Mp3Chunk,
+    current_user: User = Depends(get_current_user)
+):
+    from base64 import b64decode
+    import time
+    try:
+        mp3bytes = b64decode(chunk.mp3)
+        id = current_user.id
+        with tempfile.NamedTemporaryFile(delete=True, suffix="mp3") as temp_audio_in_file:
+            import librosa
+            temp_audio_in_file.write(mp3bytes)
+            x, _ = librosa.load(temp_audio_in_file.name, sr=v_id_service.sr)
+            x = x[0:chunk.n_samples]
+            total_len = v_id_service.append_audio(id, x) // v_id_service.sr
+            logger.info(f"Incorporated {x.size} new samples into a live recording of total length {total_len} seconds for user {id}")
 
+            response_data = {}
+            tic = time.time()
+            song, confidence = v_id_service.recompute_song_guess(id)
+            if song:
+                if confidence > v_id_service.confidence_min:
+                    response_data = dict(
+                        detected_song = True,
+                        matched_song_title=song.title,
+                        processing_time = time.time()-tic,
+                        matched_song_artist="", ## TODO: Update this
+                        confidence_score=confidence
+                    )
+                logger.info(f"Song detected: {song}, confidence {confidence:.2f}")
+            return response_data
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to incorporate the most recent audio chunk for {current_user.id}"
+        )
 
+@router.post("/getDetectedSongs")
+async def get_detected_songs(
+    current_user: User = Depends(get_current_user)
+):
+    try:
+        songs = v_id_service.get_detected_songs(current_user.id)
+        return songs
+        
+    except Exception as e:
+        logger.error(f"Error getting songs: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
+        )
 
- 
+    

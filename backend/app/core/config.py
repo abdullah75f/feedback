@@ -37,6 +37,7 @@ class Settings:
     MAIL_SSL: bool = False
     
     # Google OAuth Settings
+    """
     _google_client_id: Optional[str] = os.getenv("GOOGLE_CLIENT_ID")
     if not _google_client_id:
         raise ValueError("GOOGLE_CLIENT_ID environment variable is required")
@@ -51,6 +52,7 @@ class Settings:
     if not _google_redirect_uri:
         raise ValueError("GOOGLE_REDIRECT_URI environment variable is required")
     GOOGLE_REDIRECT_URI: str = _google_redirect_uri
+    """
     
     # Frontend URL for redirects and email links
     _frontend_url: Optional[str] = os.getenv("FRONTEND_URL")

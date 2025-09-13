@@ -121,6 +121,26 @@ export async function uploadSong(
   return { ok: response.ok, data: result };
 }
 
+export async function uploadSetListAudio(
+  file: File,
+  signal?: AbortSignal
+) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/songs/uploadSetListAudio`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+    body: formData,
+    signal
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
 export async function getSongs(
   page: number = 1,
   perPage: number = 20,
@@ -224,16 +244,94 @@ export async function revertSongAfterReupload(songId: string, originalData: any)
   return { ok: response.ok, data: result };
 }
 
-export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal) {
-  const url = import.meta.env.VITE_MATCHING_API_URL ;
-  const res = await fetch(url, {
+export async function resetRecordedAudio(signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/resetRecordedAudio`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
+    body: "",
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
+export async function setupFeatureDatabase(signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/setupFeatureDatabase`, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
+    body: "",
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
+export async function enableServerLiveRecording(signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/enableLiveRecording`, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
+    body: "",
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
+export async function disableServerLiveRecording(signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/disableLiveRecording`, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
+    body: "",
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
+export async function sendExternalAudioChunk(payload: any, signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/postChunk`, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
     body: JSON.stringify(payload),
     signal,
   });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, data };
+}
+
+export async function getDetectedSongs(signal?: AbortSignal) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/getDetectedSongs`, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}` 
+    },
+    body: "",
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  return data;
 }
 
 // Performance API functions

@@ -30,28 +30,40 @@ class S3Service:
             )
         )
     
-    def upload_file(self, file_path: str, user_id: str, file_name: str) -> Tuple[bool, str, dict]:
-        """Upload file to S3"""
+    def upload_song(self, mp3_path: str, user_id: str, file_prefix: str) -> Tuple[bool, dict, dict]:
+        """
+        Upload mp3 file to S3
+        
+        Parameters
+        ----------
+        mp3_path: str
+            Local path to mp3 file to upload
+        user_id: str
+            User ID
+        file_prefix: str
+            Prefix of path on s3 to which to upload file
+        
+        """
         try:
-            # Create a unique key for the file
-            file_key = f"feedback/songs/{user_id}/{file_name.replace('.', '_')}"
-            
-            # Upload to S3 - all files are converted to standardized 16kHz mono MP3 format
+            # Create a unique key prefix for the song
+            prefix_key = f"feedback/songs/{user_id}/{file_prefix.replace('.', '_')}"
+
+            # Upload mp3 file to S3 - all files are converted to standardized 16kHz mono MP3 format
             self.s3_client.upload_file(
-                file_path,
+                mp3_path,
                 self.bucket_name,
-                file_key,
+                f"{prefix_key}.mp3",
                 ExtraArgs={
                     'ContentType': 'audio/mpeg'  # All files are converted to MP3
                 }
             )
             
             # Generate the public URL
-            file_url = f"https://{self.bucket_name}.s3.{self.region}.amazonaws.com/{file_key}"
+            mp3_url = f"https://{self.bucket_name}.s3.{self.region}.amazonaws.com/{prefix_key}.mp3"
             
             # Get file info (handle permission errors gracefully)
             try:
-                file_info = self.s3_client.head_object(Bucket=self.bucket_name, Key=file_key)
+                file_info = self.s3_client.head_object(Bucket=self.bucket_name, Key=f"{prefix_key}.mp3")
                 file_size = file_info.get('ContentLength', 0)
             except ClientError as e:
                 if e.response['Error']['Code'] == 'AccessDenied':
@@ -60,12 +72,14 @@ class S3Service:
                 else:
                     raise
             
-            return True, file_url, {
-                'public_id': file_key,  # Use S3 key as public_id for compatibility
-                'url': file_url,
+            ret_mp3 = {
+                'public_id': f"{prefix_key}.mp3",  # Use S3 key as public_id for compatibility
+                'url': mp3_url,
                 'format': 'mp3',
                 'bytes': file_size
             }
+            
+            return True, ret_mp3
             
         except NoCredentialsError:
             logger.error("AWS credentials not found")
@@ -76,6 +90,67 @@ class S3Service:
         except Exception as e:
             logger.error(f"Unexpected error uploading to S3: {e}")
             return False, "", {}
+        
+
+    def upload_embedding(self, embedding_path: str, user_id: str, file_prefix: str) -> Tuple[bool, dict, dict]:
+        """
+        Upload file to S3
+        
+        Parameters
+        ----------
+        embedding_path: str
+            Local path to embedding file to upload
+        user_id: str
+            User ID
+        file_prefix: str
+            Prefix of path on s3 to which to upload file
+        
+        """
+        try:
+            # Create a unique key prefix for the song
+            prefix_key = f"feedback/songs/{user_id}/{file_prefix.replace('.', '_')}"
+                
+            # Upload embedding file
+            self.s3_client.upload_file(
+                embedding_path,
+                self.bucket_name,
+                f"{prefix_key}.mat"
+            )
+            
+            # Generate the public URL
+            embedding_url = f"https://{self.bucket_name}.s3.{self.region}.amazonaws.com/{prefix_key}.mat"
+            
+            # Get file info (handle permission errors gracefully)
+            try:
+                file_info = self.s3_client.head_object(Bucket=self.bucket_name, Key=f"{prefix_key}.mat")
+                file_size = file_info.get('ContentLength', 0)
+            except ClientError as e:
+                if e.response['Error']['Code'] == 'AccessDenied':
+                    logger.warning(f"Access denied getting file info, using default size: {e}")
+                    file_size = 0
+                else:
+                    raise
+            
+            ret_embedding = {
+                'public_id': f"{prefix_key}.mat",  # Use S3 key as public_id for compatibility
+                'url': embedding_url,
+                'format': 'mat',
+                'bytes': file_size
+            }
+            
+            return True, ret_embedding
+            
+        except NoCredentialsError:
+            logger.error("AWS credentials not found")
+            return False, "", {}
+        except ClientError as e:
+            logger.error(f"Error uploading to S3: {e}")
+            return False, "", {}
+        except Exception as e:
+            logger.error(f"Unexpected error uploading to S3: {e}")
+            return False, "", {}
+
+
     
     def delete_file(self, public_id: str) -> bool:
         """Delete file from S3"""
@@ -87,10 +162,10 @@ class S3Service:
             )
             return True
         except ClientError as e:
-            logger.error(f"Error deleting from S3: {e}")
+            logger.error(f"Error deleting file from S3: {e}")
             return False
         except Exception as e:
-            logger.error(f"Unexpected error deleting from S3: {e}")
+            logger.error(f"Unexpected error deleting file from S3: {e}")
             return False
     
     def get_file_url(self, public_id: str) -> str:

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { downsampleTo16k, encodeMp3FromInt16, uint8ToBase64 } from '../../../utils/mp3Encoder';
-import { sendExternalAudioChunk } from '../../../api/api';
+import { resetRecordedAudio, setupFeatureDatabase, sendExternalAudioChunk, enableServerLiveRecording, disableServerLiveRecording } from '../../../api/api';
 import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 
 export const useRecording = (trackDataTransfer?: (bytes: number) => void, manualLocation?: any) => {
@@ -33,10 +33,18 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  
   const buffersRef = useRef<Float32Array[]>([]);
   const samplesAccumRef = useRef<number>(0);
+  const backlogRef = useRef<Float32Array[]>([]);
+  const backlogAccumRef = useRef<number>(0);
+  
+
   const int16ChunksRef = useRef<Int16Array[]>([]);
   const int16SamplesAccumRef = useRef<number>(0);
+  //const int16BacklogRef = useRef<Int16Array[]>([]);
+  //const int16BacklogAccumRef = useRef<number>(0);
+
   const inputSampleRateRef = useRef<number>(44100);
   const timerRef = useRef<number | null>(null);
   const startRef = useRef<number>(0);
@@ -44,6 +52,7 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
   const pauseStartRef = useRef<number>(0);
   const isAudioStreamActiveRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
+  let convertingChunkInProgress = false;
 
   // Preload LameJS UMD if globals are missing (prevents BitStream/MPEGMode/Lame undefined)
   useEffect(() => {
@@ -148,19 +157,36 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
     samplesAccumRef.current = 0;
     int16ChunksRef.current = [];
     int16SamplesAccumRef.current = 0;
+    convertingChunkInProgress = false;
   };
 
   const handleAudioProcess = async (e: AudioProcessingEvent) => {
+    //console.log("samplesAccumRef.current", samplesAccumRef.current/inputSampleRateRef.current);
     // Skip processing if paused
     if (isPausedRef.current) return;
 
     const input = e.inputBuffer.getChannelData(0);
-    buffersRef.current.push(new Float32Array(input));
-    samplesAccumRef.current += input.length;
+    if (convertingChunkInProgress) {
+      backlogRef.current.push(new Float32Array(input));
+      backlogAccumRef.current += input.length;
+    }
+    else {
+      // First, push anything from the backlog
+      for (const b of backlogRef.current) {
+        buffersRef.current.push(b);
+        samplesAccumRef.current += b.length;
+      }
+      backlogRef.current = [];
+      backlogAccumRef.current = 0;
+      buffersRef.current.push(new Float32Array(input));
+      samplesAccumRef.current += input.length;
+    }
 
-    const targetSeconds = 4;
+
+    const targetSeconds = 5;
     const inputRate = inputSampleRateRef.current;
-    if (samplesAccumRef.current >= targetSeconds * inputRate) {
+    if (samplesAccumRef.current >= targetSeconds * inputRate && !convertingChunkInProgress) {
+      convertingChunkInProgress = true;
       try {
         setIsProcessing(true);
         const total = samplesAccumRef.current;
@@ -170,7 +196,6 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
           merged.set(b, offset);
           offset += b.length;
         }
-
         const mono16k = downsampleTo16k(merged, inputRate);
         const mp3u8 = encodeMp3FromInt16(mono16k, 64);
         const mp3Base64 = uint8ToBase64(mp3u8);
@@ -184,6 +209,7 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
           lon: loc?.longitude ?? null,
           ...timeMeta, // { utc, tz_offset_min }
           mp3: mp3Base64,
+          n_samples: mono16k.length
         };
 
         // Debug: Log location source
@@ -240,7 +266,7 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
         int16ChunksRef.current.push(chunk);
         int16SamplesAccumRef.current += chunk.length;
 
-        const targetSeconds = 4;
+        const targetSeconds = 5;
         const inputRate = inputSampleRateRef.current;
         if (int16SamplesAccumRef.current >= targetSeconds * inputRate) {
           setIsProcessing(true);
@@ -356,23 +382,33 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
     }
   };
 
-  const handleToggleRecording = async () => {
+  const handleStopRecordingAttempt = async () => {
+    let stopped = false;
     if (isRecording) {
-      setIsRecording(false);
-      setIsPaused(false);
-      isAudioStreamActiveRef.current = false;
-      isPausedRef.current = false;
-      if (processorRef.current) processorRef.current.disconnect();
-      if (sourceRef.current) sourceRef.current.disconnect();
-      if (audioCtxRef.current) await audioCtxRef.current.close();
-      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-      audioCtxRef.current = null;
-      sourceRef.current = null;
-      processorRef.current = null;
-      streamRef.current = null;
-      if (timerRef.current) cancelAnimationFrame(timerRef.current);
-      setRecordingTime('00:00');
-      resetBuffers();
+        await disableServerLiveRecording();
+        setIsRecording(false);
+        setIsPaused(false);
+        isAudioStreamActiveRef.current = false;
+        isPausedRef.current = false;
+        if (processorRef.current) processorRef.current.disconnect();
+        if (sourceRef.current) sourceRef.current.disconnect();
+        if (audioCtxRef.current) await audioCtxRef.current.close();
+        if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+        audioCtxRef.current = null;
+        sourceRef.current = null;
+        processorRef.current = null;
+        streamRef.current = null;
+        if (timerRef.current) cancelAnimationFrame(timerRef.current);
+        setRecordingTime('00:00');
+        resetBuffers();
+        stopped = true;
+      }
+      return stopped;
+  }
+
+  const handleToggleRecording = async () => {
+    let stopped = await handleStopRecordingAttempt();
+    if (stopped) {
       return;
     }
 
@@ -383,6 +419,9 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
     }
 
     try {
+      await setupFeatureDatabase();
+      await resetRecordedAudio();
+      await enableServerLiveRecording();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -405,8 +444,11 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
           usingWorklet = true;
         }
       } catch (_e) {
+        console.log("Excpetion for audio worklet", _e);
         usingWorklet = false;
       }
+
+      console.log("usingWorklet", usingWorklet);
 
       if (!usingWorklet) {
         const processor = ctx.createScriptProcessor(4096, 1, 1);
@@ -473,6 +515,7 @@ export const useRecording = (trackDataTransfer?: (bytes: number) => void, manual
     isRecording,
     isPaused,
     recordingTime,
+    handleStopRecordingAttempt,
     handleToggleRecording,
     pauseRecording,
     resumeRecording,

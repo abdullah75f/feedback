@@ -12,7 +12,7 @@ import { SecurityWarning } from './SecurityWarning';
 import { OfflineStatus } from './OfflineStatus';
 import { SmartLocationEntry } from './SmartLocationEntry';
 
-import { simulateSongDetection } from '../data/mockSongDetection';
+import { getDetectedSongs, uploadSetListAudio, setupFeatureDatabase, resetRecordedAudio, disableServerLiveRecording} from '../../../api/api';
 import PerformanceWarningModal from './PerformanceWarningModal';
 import OfflineHandler from './OfflineHandler';
 import LongSetHandler from './LongSetHandler';
@@ -65,6 +65,7 @@ export const RecordingControl = () => {
     isRecording, 
     isPaused,
     recordingTime, 
+    handleStopRecordingAttempt,
     handleToggleRecording,
     pauseRecording,
     resumeRecording,
@@ -160,6 +161,40 @@ export const RecordingControl = () => {
   };
 
   // Handle recording stop and song detection
+
+  // Unified file select handler
+  const handleSetListUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 1 && !files[0].webkitRelativePath) {
+      const file = files[0];
+
+      await handleStopRecordingAttempt();
+      
+      // Show processing state
+      setIsProcessingSongs(true);
+      setShowSongConfirmation(true);
+
+      try {
+        await disableServerLiveRecording();
+        await resetRecordedAudio();
+        await setupFeatureDatabase();
+        // Send over audio
+        await uploadSetListAudio(file);
+
+        // Simulate song detection API call
+        const songs = await getDetectedSongs();
+        setDetectedSongs(songs);
+      } catch (error) {
+        console.error('Error detecting songs:', error);
+        setDetectedSongs([]);
+      } finally {
+        setIsProcessingSongs(false);
+      }
+
+    }
+  };
+
+  // Handle recording stop and song detection
   const handleRecordingStop = async () => {
     handleToggleRecording();
     
@@ -169,7 +204,7 @@ export const RecordingControl = () => {
     
     try {
       // Simulate song detection API call
-      const songs = await simulateSongDetection();
+      const songs = await getDetectedSongs();
       setDetectedSongs(songs);
     } catch (error) {
       console.error('Error detecting songs:', error);
@@ -179,6 +214,7 @@ export const RecordingControl = () => {
     }
   };
 
+  
   const handleSongConfirmation = (confirmedSongs: DetectedSong[]) => {
     
     setConfirmedSongs(confirmedSongs);
@@ -395,7 +431,7 @@ export const RecordingControl = () => {
               {isPaused ? '▶️ Resume' : '⏸️ Pause'}
             </button>
             <button
-              onClick={handleToggleRecording}
+              onClick={handleRecordingStop}
               className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors"
             >
               ⏹️ Stop
@@ -434,6 +470,30 @@ export const RecordingControl = () => {
         </div>
 
         {/* Song Detection Display - Show prominently when music is found */}
+
+      <div className="text-center">
+        {/* Upload button for manual setlist */}
+        <div className="relative w-full max-w-2xl mx-auto mb-10">
+          <div className="absolute -bottom-4 right-1">
+
+
+              <label className="inline-block">
+                <input
+                  type="file"
+                  multiple
+                  accept="audio/*,.mp3,.wav,.aac,.flac"
+                  onChange={handleSetListUpload}
+                  className="hidden"
+                />
+                <span className="bg-black text-white px-6 py-3 rounded-lg text-sm font-medium cursor-pointer hover:bg-gray-800 transition-colors block text-center">
+                  Upload Pre-Recorded
+                </span>
+              </label>
+
+          </div>
+        </div>
+        </div>
+
         {latestSongDetection && latestSongDetection.detected_song ? (
           <div className="mb-6 p-6 bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-200 rounded-xl shadow-lg">
             <div className="text-center">

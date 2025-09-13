@@ -20,7 +20,7 @@ class Song(SQLModel, table=True):
     # File Information
     file_name: str = Field(max_length=255)
     file_size: int = Field()  # Size in bytes
-    s3_key: Optional[str] = Field(max_length=255, default=None)  # S3 object key for file operations
+    s3_key: Optional[str] = Field(max_length=255, default=None)  # S3 object key for mp3 file for file operations
     encrypted_key: str = Field(max_length=500)  # Encrypted AES key
     
     # Audio Metadata
