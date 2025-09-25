@@ -75,9 +75,15 @@ export function useBatchFileUpload() {
           metadataCompletionResolver.current = resolve;
         });
       } else {
+        // Check for specific embedding error and show user-friendly message
+        let errorMessage = response.data?.detail || 'Upload failed';
+        if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
+          errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        }
+        
         setUploadSession(prev => ({
           ...prev,
-          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' } : f)
+          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'error', error: errorMessage } : f)
         }));
       }
     }

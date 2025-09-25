@@ -154,7 +154,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
   // Show upload progress for single upload
   if (
     uploadSession.isUploading ||
-    (uploadSession.files.length > 0 && uploadSession.files.some(f => f.status === 'uploading' || f.status === 'completed'))
+    (uploadSession.files.length > 0 && uploadSession.files.some(f => f.status === 'uploading' || f.status === 'completed' || f.status === 'error'))
   ) {
     // Only show if not in batch upload
     if (!batchUpload.isUploading && batchUpload.uploadSession.files.length === 0) {
@@ -177,11 +177,18 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
               ></div>
             </div>
           </div>
+          {fileState.status === 'error' && (
+            <div className="mb-4 w-full text-center">
+              <div className="bg-red-100 text-red-800 px-4 py-2 rounded mb-4 font-medium">
+                {fileState.error}
+              </div>
+            </div>
+          )}
           <button
             onClick={cancelUpload}
             className="mt-4 w-full px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 transition-colors"
           >
-            Cancel Upload
+            {fileState.status === 'error' ? 'Try Again' : 'Cancel Upload'}
           </button>
         </div>
       );

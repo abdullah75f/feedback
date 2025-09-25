@@ -140,11 +140,17 @@ export const useFileUpload = () => {
         setSelectedFile(file); // <-- Ensure selectedFile is set so metadata form appears
         setShowMetadataForm(true);
       } else {
+        // Check for specific embedding error and show user-friendly message
+        let errorMessage = response.data?.detail || 'Upload failed';
+        if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
+          errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        }
+        
         setUploadSession(prev => ({
           ...prev,
           files: prev.files.map(f =>
             f.file === file
-              ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' }
+              ? { ...f, status: 'error', error: errorMessage }
               : f
           ),
           isUploading: false
@@ -250,18 +256,24 @@ export const useFileUpload = () => {
 
         return response.data;
       } else {
+        // Check for specific embedding error and show user-friendly message
+        let errorMessage = response.data?.detail || 'Upload failed';
+        if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
+          errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        }
+        
         // Update file state to error
         setUploadSession(prev => ({
           ...prev,
           files: prev.files.map(f => 
             f.file === file 
-              ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' }
+              ? { ...f, status: 'error', error: errorMessage }
               : f
           ),
           isUploading: false
         }));
 
-        throw new Error(response.data?.detail || 'Upload failed');
+        throw new Error(errorMessage);
       }
     } catch (error) {
       console.error('Upload error:', error);
@@ -314,9 +326,15 @@ export const useFileUpload = () => {
           metadataCompletionResolver.current = resolve;
         });
         } else {
+        // Check for specific embedding error and show user-friendly message
+        let errorMessage = response.data?.detail || 'Upload failed';
+        if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
+          errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        }
+        
         setUploadSession(prev => ({
           ...prev,
-          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'error', error: response.data?.detail || 'Upload failed' } : f)
+          files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'error', error: errorMessage } : f)
         }));
       }
     }

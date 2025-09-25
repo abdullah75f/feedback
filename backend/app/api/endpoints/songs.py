@@ -546,6 +546,14 @@ async def upload_song(
             except Exception as err:
                 logger.error(f"Error computing embedding: {err}")
                 s3_service.delete_file(song.s3_key) # Clean up mp3 file since this has failed
+                
+                # Clean up database record since embedding failed
+                try:
+                    await session.delete(song)
+                    await session.commit()
+                    logger.info(f"Deleted song {song.id} from database due to embedding failure")
+                except Exception as db_err:
+                    logger.error(f"Failed to delete song from database: {db_err}")
 
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -1393,6 +1401,19 @@ async def reupload_song(
             except Exception as err:
                 logger.error(f"Error computing replacement embedding: {err}")
                 s3_service.delete_file(new_s3_key) # Clean up mp3 file since this has failed
+                
+                # Revert song changes since embedding failed
+                try:
+                    # Restore original values
+                    song.s3_key = original_file_info['s3_key']
+                    song.encrypted_key = original_file_info['encrypted_key']
+                    song.file_size = original_file_info['file_size']
+                    song.duration = original_file_info['duration']
+                    song.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                    await session.commit()
+                    logger.info(f"Reverted song {song.id} changes due to embedding failure")
+                except Exception as db_err:
+                    logger.error(f"Failed to revert song changes: {db_err}")
 
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
