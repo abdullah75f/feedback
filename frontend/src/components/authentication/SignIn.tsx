@@ -1,14 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
-import { loginUser, getGoogleAuthUrl } from '../../api/api';
+import { loginUser } from '../../api/api';
 
 export default function SignIn() {
   const navigate = useNavigate();
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
-    username: '',
+    email: '',
     password: ''
   });
   const [errors, setErrors] = useState<string[]>([]);
@@ -38,7 +38,7 @@ export default function SignIn() {
     setIsAccountDeleted(false);
     setLoading(true);
     try {
-      const { ok, data } = await loginUser(formData.username, formData.password);
+      const { ok, data } = await loginUser(formData.email, formData.password);
       if (!ok) {
         if (data?.detail) {
           const errorMessage = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
@@ -64,22 +64,6 @@ export default function SignIn() {
     }
   };
 
-  const handleGoogleAuth = async () => {
-    try {
-      setErrors([]);
-      setLoading(true);
-      const { ok, data } = await getGoogleAuthUrl();
-      if (!ok) {
-        setErrors(['Failed to get Google authentication URL']);
-        return;
-      }
-      window.location.href = data.auth_url;
-    } catch (err) {
-      setErrors(['Failed to start Google authentication']);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col items-center bg-white px-4 py-6">
@@ -95,23 +79,6 @@ export default function SignIn() {
           Sign In
         </h3>
 
-        {/* Google Button */}
-        <button
-          type="button"
-          onClick={handleGoogleAuth}
-          disabled={loading}
-          className="w-full flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 mb-3 font-medium hover:bg-gray-50 transition-colors text-sm disabled:opacity-50"
-        >
-          <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-4 h-4" />
-          {loading ? 'Connecting...' : 'Continue with Google'}
-        </button>
-
-        {/* Divider */}
-        <div className="flex items-center my-3">
-          <div className="flex-1 h-px bg-gray-200" />
-          <span className="mx-3 text-gray-400 text-xs">or</span>
-          <div className="flex-1 h-px bg-gray-200" />
-        </div>
 
         <form className="space-y-3" onSubmit={handleSubmit}>
           {errors.length > 0 && (
@@ -148,13 +115,13 @@ export default function SignIn() {
           )}
           
           <div>
-            <label className="block text-gray-700 text-xs mb-1 font-medium">Username *</label>
+            <label className="block text-gray-700 text-xs mb-1 font-medium">Email *</label>
             <input
-              type="text"
-              name="username"
-              value={formData.username}
+              type="email"
+              name="email"
+              value={formData.email}
               onChange={handleInputChange}
-              placeholder="Enter your username"
+              placeholder="Enter your email"
               className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-black text-sm"
               required
             />

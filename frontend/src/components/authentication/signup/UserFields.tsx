@@ -1,26 +1,20 @@
-import React, { useState } from 'react';
+import React from 'react';
 
-interface BasicFieldsProps {
+interface UserFieldsProps {
   formData: any;
-  handleInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  handleInputChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  collectionSocieties: Array<{ value: string; label: string }>;
 }
 
-const BasicFields: React.FC<BasicFieldsProps> = ({ 
+const UserFields: React.FC<UserFieldsProps> = ({ 
   formData, 
-  handleInputChange
+  handleInputChange,
+  collectionSocieties 
 }) => {
-  const [focusedField, setFocusedField] = useState<string | null>(null);
-
-  const handleFocus = (fieldName: string) => {
-    setFocusedField(fieldName);
-  };
-
-  const handleBlur = () => {
-    setFocusedField(null);
-  };
 
   return (
     <>
+      {/* Username */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
           Username
@@ -30,19 +24,13 @@ const BasicFields: React.FC<BasicFieldsProps> = ({
           name="username"
           value={formData.username}
           onChange={handleInputChange}
-          onFocus={() => handleFocus('username')}
-          onBlur={handleBlur}
           placeholder="Enter your username"
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
-        {(focusedField === 'username' || formData.username) && (
-          <div className="mt-1 text-xs text-gray-500">
-            • 3-50 characters long
-          </div>
-        )}
       </div>
       
+      {/* Email */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
           Email
@@ -52,19 +40,13 @@ const BasicFields: React.FC<BasicFieldsProps> = ({
           name="email"
           value={formData.email}
           onChange={handleInputChange}
-          onFocus={() => handleFocus('email')}
-          onBlur={handleBlur}
           placeholder="Enter your email"
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
-        {(focusedField === 'email' || formData.email) && (
-          <div className="mt-1 text-xs text-gray-500">
-            • Must be a valid email address
-          </div>
-        )}
       </div>
       
+      {/* Date of Birth */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
           Date of Birth
@@ -74,18 +56,12 @@ const BasicFields: React.FC<BasicFieldsProps> = ({
           name="dob"
           value={formData.dob}
           onChange={handleInputChange}
-          onFocus={() => handleFocus('dob')}
-          onBlur={handleBlur}
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
-        {(focusedField === 'dob' || formData.dob) && (
-          <div className="mt-1 text-xs text-gray-500">
-            • Required format: YYYY-MM-DD
-          </div>
-        )}
       </div>
       
+      {/* Address */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
           Address
@@ -95,19 +71,13 @@ const BasicFields: React.FC<BasicFieldsProps> = ({
           name="address"
           value={formData.address}
           onChange={handleInputChange}
-          onFocus={() => handleFocus('address')}
-          onBlur={handleBlur}
           placeholder="Enter your full address"
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
-        {(focusedField === 'address' || formData.address) && (
-          <div className="mt-1 text-xs text-gray-500">
-            • 1-255 characters long
-          </div>
-        )}
       </div>
       
+      {/* Phone Number */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
           Phone Number
@@ -117,20 +87,59 @@ const BasicFields: React.FC<BasicFieldsProps> = ({
           name="phone_number"
           value={formData.phone_number}
           onChange={handleInputChange}
-          onFocus={() => handleFocus('phone_number')}
-          onBlur={handleBlur}
           placeholder="+1 (555) 123-4567"
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
-        {(focusedField === 'phone_number' || formData.phone_number) && (
-          <div className="mt-1 text-xs text-gray-500">
-            • Up to 20 characters
-          </div>
-        )}
+      </div>
+
+      {/* IPI Number */}
+      <div>
+        <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">IPI Number</label>
+        <input
+          type="text"
+          name="ipiNumber"
+          value={formData.ipiNumber}
+          onChange={handleInputChange}
+          placeholder="11-digit IPI number"
+          maxLength={11}
+          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
+          required
+        />
+      </div>
+
+      {/* Collection Society */}
+      <div>
+        <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">Collection Society</label>
+        <select
+          name="collectionSociety"
+          value={formData.collectionSociety}
+          onChange={handleInputChange}
+          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black bg-gray-100"
+          required
+        >
+          <option value="">Select a society</option>
+          {collectionSocieties.map(society => (
+            <option key={society.value} value={society.value}>{society.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Artist/Band Name */}
+      <div>
+        <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">Artist/Band Name</label>
+        <input
+          type="text"
+          name="artistBandName"
+          value={formData.artistBandName}
+          onChange={handleInputChange}
+          placeholder="Your stage name or band name"
+          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
+          required
+        />
       </div>
     </>
   );
 };
 
-export default BasicFields; 
+export default UserFields;

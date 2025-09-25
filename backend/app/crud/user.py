@@ -47,17 +47,17 @@ async def get_all_users(session: AsyncSession) -> list[User]:
     return list(result.all()) 
 
 # Authentication Functions
-async def authenticate_user(session: AsyncSession, username: str, password: str) -> Optional[User]:
+async def authenticate_user(session: AsyncSession, email: str, password: str) -> Optional[User]:
     """
-    Authenticate user with username and password
+    Authenticate user with email and password
     Args:
         session: Database session
-        username: User's username
+        email: User's email
         password: Plain text password
     Returns:
         User object if authentication successful, None otherwise
     """
-    user = await get_user_by_username(session, username)
+    user = await get_user_by_email(session, email)
     if not user:
         return None
     

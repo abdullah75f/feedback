@@ -1,9 +1,8 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../../../assets/Round Logo.png';
-import BasicFields from './BasicFields';
-import ArtistFields from './ArtistFields';
-import { signupUser, getGoogleAuthUrl } from '../../../api/api';
+import UserFields from './UserFields';
+import { signupUser } from '../../../api/api';
 
 const collectionSocieties = [
   { value: 'ASCAP', label: 'ASCAP' },
@@ -27,7 +26,7 @@ const collectionSocieties = [
 export default function Signup() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isArtist, setIsArtist] = useState(false);
+  const [isArtist] = useState(true); // Always true - all users are artists
   const [formData, setFormData] = useState({
     username: '',
     dob: '',
@@ -53,26 +52,6 @@ export default function Signup() {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleGoogleAuth = async () => {
-    try {
-      setErrors([]);
-      setLoading(true);
-      
-      // Get Google OAuth URL from backend
-      const { ok, data } = await getGoogleAuthUrl();
-      if (!ok) {
-        setErrors(['Failed to get Google authentication URL']);
-        return;
-      }
-      
-      // Redirect to Google OAuth
-      window.location.href = data.auth_url;
-    } catch (err) {
-      setErrors(['Failed to start Google authentication']);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,35 +184,7 @@ export default function Signup() {
       <div className="w-full max-w-sm bg-white rounded-xl shadow-sm p-4 mb-6">
         <h3 className="text-lg font-bold mb-3 text-left">Sign Up</h3>
         
-        {/* Google Button */}
-        <button 
-          type="button"
-          onClick={handleGoogleAuth}
-          disabled={loading}
-          className="w-full flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 mb-3 font-medium hover:bg-gray-50 transition-colors text-sm disabled:opacity-50"
-        >
-          <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-4 h-4" />
-          {loading ? 'Connecting...' : 'Continue with Google'}
-        </button>
         
-        {/* Divider */}
-        <div className="flex items-center my-3">
-          <div className="flex-1 h-px bg-gray-200" />
-          <span className="mx-3 text-gray-400 text-xs">or</span>
-          <div className="flex-1 h-px bg-gray-200" />
-        </div>
-        
-        {/* Artist Toggle */}
-        <div className="flex items-center mb-3">
-          <input
-            id="artist-toggle"
-            type="checkbox"
-            checked={isArtist}
-            onChange={() => setIsArtist(v => !v)}
-            className="mr-2"
-          />
-          <label htmlFor="artist-toggle" className="text-gray-700 text-xs font-medium select-none">I am an artist</label>
-        </div>
         
         <form className="space-y-3" onSubmit={handleSubmit}>
           {errors.length > 0 && (
@@ -246,20 +197,12 @@ export default function Signup() {
           {success && (
             <div className="mb-2 text-green-600 text-xs">Account created successfully! Redirecting to sign in...</div>
           )}
-          {/* Basic Fields Component - always show username, email, dob, address, phone_number */}
-          <BasicFields
+          {/* All user fields - since all users are artists */}
+          <UserFields
             formData={formData}
             handleInputChange={handleInputChange}
+            collectionSocieties={collectionSocieties}
           />
-
-          {/* Artist Fields Component - only show if isArtist is true, only extra fields */}
-          {isArtist && (
-            <ArtistFields
-              formData={formData}
-              handleInputChange={handleInputChange}
-              collectionSocieties={collectionSocieties}
-            />
-          )}
 
           {/* Password and Confirm Password fields always at the bottom */}
           <div>

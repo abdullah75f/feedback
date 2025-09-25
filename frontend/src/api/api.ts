@@ -17,11 +17,11 @@ export async function signupUser(data: any) {
   return { ok: response.ok, data: result };
 }
 
-export async function loginUser(username: string, password: string) {
+export async function loginUser(email: string, password: string) {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ email, password }),
   });
   const result = await response.json();
   return { ok: response.ok, data: result };
@@ -53,22 +53,6 @@ export async function resetPassword(email: string, code: string, newPassword: st
   return { ok: response.ok, data: result };
 }
 
-// Google OAuth functions
-export async function getGoogleAuthUrl() {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/google/url`);
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
-
-export async function googleAuthCallback(code: string) {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/google/callback`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
-  });
-  const result = await response.json();
-  return { ok: response.ok, data: result };
-}
 
 // Logout function
 export async function logoutUser() {
