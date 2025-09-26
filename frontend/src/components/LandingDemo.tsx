@@ -102,7 +102,7 @@ const LandingDemo: React.FC = () => {
         {/* Hero Content (left on desktop) */}
         <div className="relative z-10 w-full flex flex-col items-start justify-center gap-y-6 md:w-1/2 md:justify-center md:items-start md:py-0 py-16">
           <h1 className="text-white font-extrabold text-2xl leading-[40px] mb-4 font-playfair md:text-5xl md:leading-[64px] text-left">
-            The Smarter Way to Track<br className="hidden md:block" />Your Music in Real Time
+            The Smarter Way to Track <br className="hidden md:block" />Your Music in Real Time
           </h1>
           <p className="text-gray-100 text-base font-normal md:text-xl max-w-xl text-left">
             Welcome to <span className="font-bold text-white">Feedback</span> – the powerful, tool built for artists and creators who want control and clarity over their live performances.
