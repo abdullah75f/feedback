@@ -6,6 +6,13 @@ interface UserFieldsProps {
   collectionSocieties: Array<{ value: string; label: string }>;
 }
 
+const userTypes = [
+  { value: 'Songwriter', label: 'Songwriter' },
+  { value: 'Manager', label: 'Manager' },
+  { value: 'Publisher', label: 'Publisher' },
+  { value: 'Other', label: 'Other' }
+];
+
 const UserFields: React.FC<UserFieldsProps> = ({ 
   formData, 
   handleInputChange,
@@ -14,17 +21,36 @@ const UserFields: React.FC<UserFieldsProps> = ({
 
   return (
     <>
-      {/* Username */}
+      {/* User Type */}
       <div>
         <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
-          Username
+          User Type
+        </label>
+        <select
+          name="userType"
+          value={formData.userType}
+          onChange={handleInputChange}
+          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black bg-gray-100"
+          required
+        >
+          <option value="">Select your role</option>
+          {userTypes.map(type => (
+            <option key={type.value} value={type.value}>{type.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Full Name */}
+      <div>
+        <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
+          Full Name
         </label>
         <input
           type="text"
-          name="username"
-          value={formData.username}
+          name="fullName"
+          value={formData.fullName}
           onChange={handleInputChange}
-          placeholder="Enter your username"
+          placeholder="Enter your full name"
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
           required
         />
@@ -77,21 +103,6 @@ const UserFields: React.FC<UserFieldsProps> = ({
         />
       </div>
       
-      {/* Phone Number */}
-      <div>
-        <label className="block text-gray-700 text-xs sm:text-sm mb-1 sm:mb-2 font-medium">
-          Phone Number
-        </label>
-        <input
-          type="tel"
-          name="phone_number"
-          value={formData.phone_number}
-          onChange={handleInputChange}
-          placeholder="+1 (555) 123-4567"
-          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
-          required
-        />
-      </div>
 
       {/* IPI Number */}
       <div>

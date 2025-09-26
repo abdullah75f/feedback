@@ -10,14 +10,14 @@ from datetime import datetime, timezone
 async def create_user(session: AsyncSession, user_data: UserSignup) -> User:
     """Create a new user in the database"""
     user = User(
-        username=user_data.username,
+        full_name=user_data.full_name,
+        user_type=user_data.user_type,
         dob=user_data.dob,
         address=user_data.address,
         ipi_number=user_data.ipi_number,
         collection_society=user_data.collection_society,
         artist_band_name=user_data.artist_band_name,
         email=user_data.email,
-        phone_number=user_data.phone_number,
         password=hash_password(user_data.password),  # Hash the password
         verified=VerificationStatus.VERIFIED  # Explicitly set verification status
     )
@@ -31,10 +31,6 @@ async def get_user_by_email(session: AsyncSession, email: str) -> Optional[User]
     result = await session.exec(select(User).where(User.email == email))
     return result.first()
 
-async def get_user_by_username(session: AsyncSession, username: str) -> Optional[User]:
-    """Get user by username"""
-    result = await session.exec(select(User).where(User.username == username))
-    return result.first()
 
 async def get_user_by_id(session: AsyncSession, user_id: str) -> Optional[User]:
     """Get user by ID"""

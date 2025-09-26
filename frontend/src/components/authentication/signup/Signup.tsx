@@ -28,16 +28,17 @@ export default function Signup() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isArtist] = useState(true); // Always true - all users are artists
   const [formData, setFormData] = useState({
-    username: '',
+    userType: '',
+    fullName: '',
     dob: '',
     address: '',
     ipiNumber: '',
     collectionSociety: '',
     artistBandName: '',
     email: '',
-    phone_number: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    termsAccepted: false
   });
   const [errors, setErrors] = useState<string[]>([]);
   const [success, setSuccess] = useState(false);
@@ -48,8 +49,13 @@ export default function Signup() {
   const confirmPasswordInputRef = useRef<HTMLInputElement>(null);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type } = e.target;
+    if (type === 'checkbox') {
+      const checked = (e.target as HTMLInputElement).checked;
+      setFormData(prev => ({ ...prev, [name]: checked }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
   };
 
 
@@ -92,18 +98,22 @@ export default function Signup() {
 
     // Validate required fields
     const requiredFields = [
-      'username',
+      'userType',
+      'fullName',
       'email',
       'password',
       'confirmPassword',
       'dob',
       'address',
-      'phone_number'
+      'termsAccepted'
     ];
     if (isArtist) {
       requiredFields.push('ipiNumber', 'collectionSociety', 'artistBandName');
     }
-    const missingFields = requiredFields.filter(field => !formData[field as keyof typeof formData]);
+    const missingFields = requiredFields.filter(field => {
+      const value = formData[field as keyof typeof formData];
+      return value === '' || value === false;
+    });
     if (missingFields.length > 0) {
       setErrors([`Please fill in all required fields: ${missingFields.join(', ')}`]);
       setLoading(false);
@@ -112,15 +122,16 @@ export default function Signup() {
 
     // Prepare payload for backend
     const payload = {
-      username: formData.username,
+      full_name: formData.fullName,
+      user_type: formData.userType,
       email: formData.email,
       password: formData.password,
       dob: formData.dob,
       address: formData.address,
-      phone_number: formData.phone_number,
       ipi_number: isArtist ? formData.ipiNumber : undefined,
       collection_society: isArtist ? formData.collectionSociety : undefined,
-      artist_band_name: isArtist ? formData.artistBandName : undefined
+      artist_band_name: isArtist ? formData.artistBandName : undefined,
+      terms_accepted: formData.termsAccepted
     };
 
     try {
@@ -146,16 +157,17 @@ export default function Signup() {
       } else {
         setSuccess(true);
         setFormData({
-          username: '',
+          userType: '',
+          fullName: '',
           dob: '',
           address: '',
           ipiNumber: '',
           collectionSociety: '',
           artistBandName: '',
           email: '',
-          phone_number: '',
           password: '',
-          confirmPassword: ''
+          confirmPassword: '',
+          termsAccepted: false
         });
         setTimeout(() => {
           navigate('/signin');
@@ -332,6 +344,28 @@ export default function Signup() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Terms of Service Checkbox */}
+          <div className="flex items-start space-x-2">
+            <input
+              type="checkbox"
+              name="termsAccepted"
+              checked={formData.termsAccepted}
+              onChange={handleInputChange}
+              className="mt-1 h-4 w-4 text-black border-gray-300 rounded focus:ring-black focus:ring-2"
+              required
+            />
+            <label className="text-xs text-gray-600">
+              I agree to the{' '}
+              <a href="#" className="text-black font-semibold hover:underline">
+                Terms of Service
+              </a>{' '}
+              and{' '}
+              <a href="#" className="text-black font-semibold hover:underline">
+                Privacy Policy
+              </a>
+            </label>
           </div>
 
           <button

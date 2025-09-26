@@ -38,12 +38,12 @@ async def get_current_user(
             raise credentials_exception
         
         user_id = payload.get("user_id")
-        username = payload.get("username")
+        full_name = payload.get("full_name")
         
-        if user_id is None or username is None:
+        if user_id is None or full_name is None:
             raise credentials_exception
         
-        token_data = TokenData(user_id=str(user_id), username=str(username))
+        token_data = TokenData(user_id=str(user_id), full_name=str(full_name))
         
     except Exception:
         raise credentials_exception
@@ -56,8 +56,8 @@ async def get_current_user(
     # Check if user is active (includes deleted accounts)
     if not user.is_active:
         # Check if this is a deleted account by looking for deletion markers
-        if (user.email.startswith("ANON_") or user.username.startswith("ANON_") or 
-            user.email.startswith("DELETED_") or user.username.startswith("DELETED_")):
+        if (user.email.startswith("ANON_") or user.full_name.startswith("ANON_") or 
+            user.email.startswith("DELETED_") or user.full_name.startswith("DELETED_")):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Account has been permanently deleted. Authentication revoked."

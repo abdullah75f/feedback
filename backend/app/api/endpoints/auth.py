@@ -3,7 +3,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
 from app.crud.user import (
     authenticate_user, update_failed_login_attempt, reset_failed_login_attempts,
-    get_user_by_email_for_reset, update_user_password, get_user_by_username,
+    get_user_by_email_for_reset, update_user_password,
     check_and_reset_expired_lockout, create_user, get_user_by_email,
     store_verification_code, verify_reset_code, clear_reset_code
 )
@@ -47,8 +47,8 @@ async def login(
     # Check if user is active (includes deleted accounts)
     if not user.is_active:
         # Check if this is a deleted account by looking for deletion markers
-        if (user.email.startswith("ANON_") or user.username.startswith("ANON_") or 
-            user.email.startswith("DELETED_") or user.username.startswith("DELETED_")):
+        if (user.email.startswith("ANON_") or user.full_name.startswith("ANON_") or 
+            user.email.startswith("DELETED_") or user.full_name.startswith("DELETED_")):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
@@ -80,7 +80,7 @@ async def login(
     
     # Create access token
     access_token = create_access_token(
-        data={"user_id": authenticated_user.id, "username": authenticated_user.username}
+        data={"user_id": authenticated_user.id, "full_name": authenticated_user.full_name}
     )
     
     return Token(
@@ -88,7 +88,7 @@ async def login(
         token_type="bearer",
         expires_in=1440 * 60,  
         user_id=str(authenticated_user.id),
-        username=authenticated_user.username
+        full_name=authenticated_user.full_name
     )
 
 @router.post("/forgot-password")
@@ -130,7 +130,7 @@ async def forgot_password(
     background_tasks.add_task(
         send_password_reset_email,
         user.email,
-        user.username,
+        user.full_name,
         verification_code
     )
     

@@ -116,8 +116,9 @@ export const useFileUpload = () => {
           )
         }));
       }, 200);
-      // Upload with placeholder title (no abort signal)
-      const response = await uploadSong(file, 'Untitled');
+      // Upload with filename as title (extract name without extension)
+      const filenameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
+      const response = await uploadSong(file, filenameWithoutExt);
       clearInterval(progressInterval);
       // If this file was cancelled, delete the song from backend if created
       if (cancelledFilesRef.current.has(file) && response.ok && response.data?.id) {
