@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
-from app.crud.user import create_user, get_user_by_email, get_user_by_username, get_all_users
+from app.crud.user import create_user, get_user_by_email, get_all_users
 from app.schemas.user import UserSignup, UserResponse
 from app.crud.dependencies import get_current_user
 from app.models.user import User
@@ -25,10 +25,9 @@ async def signup_user(
     if existing_user:
         validation_errors.append("Email already registered")
     
-    # Check if username already exists
-    existing_username = await get_user_by_username(session, user_data.username)
-    if existing_username:
-        validation_errors.append("Username already taken")
+    # Check if terms were accepted
+    if not user_data.terms_accepted:
+        validation_errors.append("You must accept the terms of service to create an account")
     
     # If there are any validation errors, raise them all together
     if validation_errors:
@@ -44,7 +43,7 @@ async def signup_user(
     background_tasks.add_task(
         send_welcome_email,
         user.email,
-        user.username
+        user.full_name
     )
     
     return user
@@ -66,7 +65,7 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
 async def get_dashboard(current_user: User = Depends(get_current_user)):
     """Get user dashboard data (protected endpoint example)"""
     return {
-        "message": f"Welcome to your dashboard, {current_user.username}!",
+        "message": f"Welcome to your dashboard, {current_user.full_name}!",
         "user_id": current_user.id,
         "verified": current_user.verified.value,
         "created_at": current_user.created_at

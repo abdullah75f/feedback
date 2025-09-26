@@ -21,12 +21,12 @@ conf = ConnectionConfig(
 
 fastmail = FastMail(conf)
 
-async def send_password_reset_email(email: str, username: str, reset_code: str, frontend_url: Optional[str] = None) -> bool:
+async def send_password_reset_email(email: str, full_name: str, reset_code: str, frontend_url: Optional[str] = None) -> bool:
     """
     Send password reset email to user
     Args:
         email: User's email address
-        username: User's username
+        full_name: User's full name
         reset_code: 6-digit verification code
         frontend_url: Frontend URL for reset link (optional, uses settings if not provided)
     Returns:
@@ -45,7 +45,7 @@ async def send_password_reset_email(email: str, username: str, reset_code: str, 
             <html>
                 <body>
                     <h2>Password Reset Request</h2>
-                    <p>Hello {username},</p>
+                    <p>Hello {full_name},</p>
                     <p>You have requested to reset your password for your Feedback account.</p>
                     <p>Your verification code is: <strong>{reset_code}</strong></p>
                     <p>Enter this code in the app to reset your password.</p>
@@ -65,12 +65,12 @@ async def send_password_reset_email(email: str, username: str, reset_code: str, 
         logger.error(f"Failed to send password reset email to {email}: {str(e)}")
         return False
 
-async def send_data_export_email(email: str, username: str, export_data: dict) -> bool:
+async def send_data_export_email(email: str, full_name: str, export_data: dict) -> bool:
     """
     Send comprehensive GDPR/CCPA data export to user via email
     Args:
         email: User's email address  
-        username: User's username
+        full_name: User's full name
         export_data: User's exported data with enhanced compliance information
     Returns:
         True if email sent successfully, False otherwise
@@ -149,7 +149,7 @@ async def send_data_export_email(email: str, username: str, export_data: dict) -
                     
                     <div class="content">
                         <div class="section">
-                            <h2 style="color: #667eea; margin-top: 0;">👋 Hello {username}!</h2>
+                            <h2 style="color: #667eea; margin-top: 0;">👋 Hello {full_name}!</h2>
                             <p>As requested, here is your comprehensive data export in full compliance with GDPR Article 20 and CCPA Section 1798.110.</p>
                             <div class="warning">
                                 <strong>📋 Export Details:</strong><br>
@@ -164,7 +164,7 @@ async def send_data_export_email(email: str, username: str, export_data: dict) -
                             <h3 style="color: #667eea;">👤 Your Account Information</h3>
                             <div style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #e9ecef;">
                                 <strong>📧 Email:</strong> {user_data.get('user_info', {}).get('email', 'N/A')}<br>
-                                <strong>👤 Username:</strong> {user_data.get('user_info', {}).get('username', 'N/A')}<br>
+                                <strong>👤 Full Name:</strong> {user_data.get('user_info', {}).get('full_name', 'N/A')}<br>
                                 <strong>🎭 Artist Name:</strong> {user_data.get('user_info', {}).get('artist_band_name', 'N/A')}<br>
                                 <strong>📅 Account Created:</strong> {user_data.get('user_info', {}).get('account_created', 'N/A')}<br>
                                 <strong>🆔 User ID:</strong> <code>{user_data.get('user_info', {}).get('id', 'N/A')}</code><br>
@@ -258,12 +258,12 @@ async def send_data_export_email(email: str, username: str, export_data: dict) -
         logger.error(f"Failed to send data export email to {email}: {str(e)}")
         return False
 
-async def send_data_deletion_confirmation_email(email: str, username: str, deletion_details: dict = None) -> bool:
+async def send_data_deletion_confirmation_email(email: str, full_name: str, deletion_details: dict = None) -> bool:
     """
     Send comprehensive GDPR/CCPA data deletion confirmation to user via email
     Args:
         email: User's email address (before hashing)
-        username: User's username
+        full_name: User's full name
         deletion_details: Optional detailed information about what was deleted
     Returns:
         True if email sent successfully, False otherwise
@@ -338,7 +338,7 @@ async def send_data_deletion_confirmation_email(email: str, username: str, delet
                     <div class="content">
                         <div class="success">
                             <h2 style="margin-top: 0; color: #155724;">✅ Deletion Successful</h2>
-                            <p style="margin: 0;"><strong>Hello {username},</strong></p>
+                            <p style="margin: 0;"><strong>Hello {full_name},</strong></p>
                             <p>This email confirms that your data deletion request has been processed successfully and permanently. All your personal data has been deleted or anonymized in compliance with GDPR Article 17 (Right to Erasure) and CCPA Section 1798.105.</p>
                         </div>
                         
@@ -452,12 +452,12 @@ async def send_data_deletion_confirmation_email(email: str, username: str, delet
         logger.error(f"Failed to send data deletion confirmation email to {email}: {str(e)}")
         return False
 
-async def send_welcome_email(email: str, username: str) -> bool:
+async def send_welcome_email(email: str, full_name: str) -> bool:
     """
     Send welcome email to newly registered user
     Args:
         email: User's email address
-        username: User's username
+        full_name: User's full name
     Returns:
         True if email sent successfully, False otherwise
     """
@@ -470,7 +470,7 @@ async def send_welcome_email(email: str, username: str) -> bool:
             <html>
                 <body>
                     <h2>Welcome to Feedback!</h2>
-                    <p>Hello {username},</p>
+                    <p>Hello {full_name},</p>
                     <p>Thank you for registering with Feedback! Your account has been created successfully.</p>
                     <p>You can now log in to your dashboard and start using our song identification and performance monitoring features.</p>
                     <p>If you have any questions, please don't hesitate to contact our support team.</p>

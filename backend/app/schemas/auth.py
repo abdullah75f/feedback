@@ -10,11 +10,11 @@ class Token(BaseModel):
     token_type: str = "bearer"
     expires_in: int  # seconds
     user_id: str
-    username: str
+    full_name: str
 
 class TokenData(BaseModel):
     user_id: Optional[str] = None
-    username: Optional[str] = None
+    full_name: Optional[str] = None
 
 class PasswordResetRequest(BaseModel):
     email: str = Field(..., description="Email address")
