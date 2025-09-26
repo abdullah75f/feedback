@@ -27,6 +27,26 @@ export async function loginUser(email: string, password: string) {
   return { ok: response.ok, data: result };
 }
 
+export async function loginWithAccountSelection(email: string, password: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login-with-account-selection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function loginWithSpecificAccount(userId: string, email: string, password: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login-with-specific-account`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId, email, password }),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
 // Request password reset (send verification code)
 export async function requestPasswordReset(email: string) {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
