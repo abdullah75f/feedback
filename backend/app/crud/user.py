@@ -31,6 +31,11 @@ async def get_user_by_email(session: AsyncSession, email: str) -> Optional[User]
     result = await session.exec(select(User).where(User.email == email))
     return result.first()
 
+async def get_all_users_by_email(session: AsyncSession, email: str) -> list[User]:
+    """Get all users by email address (for Publishers/Managers with multiple accounts)"""
+    result = await session.exec(select(User).where(User.email == email))
+    return list(result.all())
+
 
 async def get_user_by_id(session: AsyncSession, user_id: str) -> Optional[User]:
     """Get user by ID"""
@@ -54,6 +59,25 @@ async def authenticate_user(session: AsyncSession, email: str, password: str) ->
         User object if authentication successful, None otherwise
     """
     user = await get_user_by_email(session, email)
+    if not user:
+        return None
+    
+    if not verify_password(password, user.password):
+        return None
+    
+    return user
+
+async def authenticate_user_by_id(session: AsyncSession, user_id: str, password: str) -> Optional[User]:
+    """
+    Authenticate user by user ID and password
+    Args:
+        session: Database session
+        user_id: User's ID
+        password: Plain text password
+    Returns:
+        User object if authentication successful, None otherwise
+    """
+    user = await get_user_by_id(session, user_id)
     if not user:
         return None
     

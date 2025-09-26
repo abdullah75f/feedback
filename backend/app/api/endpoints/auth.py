@@ -2,12 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
 from app.crud.user import (
-    authenticate_user, update_failed_login_attempt, reset_failed_login_attempts,
+    authenticate_user, authenticate_user_by_id, update_failed_login_attempt, reset_failed_login_attempts,
     get_user_by_email_for_reset, update_user_password,
-    check_and_reset_expired_lockout, create_user, get_user_by_email,
+    check_and_reset_expired_lockout, create_user, get_user_by_email, get_all_users_by_email, get_user_by_id,
     store_verification_code, verify_reset_code, clear_reset_code
 )
-from app.schemas.auth import UserLogin, Token, PasswordResetConfirm, PasswordResetRequest
+from app.schemas.auth import UserLogin, Token, PasswordResetConfirm, PasswordResetRequest, AccountSelectionResponse, AccountInfo, AccountLoginRequest
 from app.schemas.user import UserSignup
 from app.core.security import (
     create_access_token, generate_password_reset_token, verify_password_reset_token,
@@ -31,39 +31,46 @@ async def login(
 ):
     """
     Authenticate user and return JWT token
-    - Validates username and password
-    - Handles account lockouts after 3 failed attempts
+    - Validates email and password
+    - Handles multiple accounts for Publishers/Managers
     - Returns JWT token valid for 24 hours
     """
     
-    # Get user from database
-    user = await get_user_by_email(session, user_credentials.email)
-    if not user:
+    # Get all users with this email
+    users = await get_all_users_by_email(session, user_credentials.email)
+    if not users:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password"
         )
     
-    # Check if user is active (includes deleted accounts)
-    if not user.is_active:
-        # Check if this is a deleted account by looking for deletion markers
+    # Filter active users only
+    active_users = [user for user in users if user.is_active]
+    if not active_users:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account is deactivated. Please contact support for assistance."
+        )
+    
+    # Check for deleted accounts
+    for user in active_users:
         if (user.email.startswith("ANON_") or user.full_name.startswith("ANON_") or 
             user.email.startswith("DELETED_") or user.full_name.startswith("DELETED_")):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
             )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Account is deactivated. Please contact support for assistance."
-            )
     
-    # Authenticate user
-    authenticated_user = await authenticate_user(session, user_credentials.email, user_credentials.password)
+    # Try to authenticate with each user
+    authenticated_user = None
+    for user in active_users:
+        if await authenticate_user_by_id(session, user.id, user_credentials.password):
+            authenticated_user = user
+            break
+    
     if not authenticated_user:
-   
-        updated_user = await update_failed_login_attempt(session, user)
+        # Update failed login attempts for the first user (for lockout tracking)
+        updated_user = await update_failed_login_attempt(session, active_users[0])
 
         if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
             raise HTTPException(
@@ -74,6 +81,160 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password"
+        )
+    
+    await reset_failed_login_attempts(session, authenticated_user)
+    
+    # Create access token
+    access_token = create_access_token(
+        data={"user_id": authenticated_user.id, "full_name": authenticated_user.full_name}
+    )
+    
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in=1440 * 60,  
+        user_id=str(authenticated_user.id),
+        full_name=authenticated_user.full_name
+    )
+
+@router.post("/login-with-account-selection", response_model=AccountSelectionResponse)
+async def login_with_account_selection(
+    user_credentials: UserLogin,
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Login endpoint that returns account selection if multiple accounts exist
+    - Returns list of accounts for Publishers/Managers with same email
+    - Returns single account for Songwriters/Others
+    """
+    
+    # Get all users with this email
+    users = await get_all_users_by_email(session, user_credentials.email)
+    if not users:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # Filter active users only
+    active_users = [user for user in users if user.is_active]
+    if not active_users:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account is deactivated. Please contact support for assistance."
+        )
+    
+    # Check for deleted accounts
+    for user in active_users:
+        if (user.email.startswith("ANON_") or user.full_name.startswith("ANON_") or 
+            user.email.startswith("DELETED_") or user.full_name.startswith("DELETED_")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
+            )
+    
+    # Try to authenticate with each user
+    authenticated_users = []
+    for user in active_users:
+        if await authenticate_user_by_id(session, user.id, user_credentials.password):
+            authenticated_users.append(user)
+    
+    if not authenticated_users:
+        # Update failed login attempts for the first user (for lockout tracking)
+        updated_user = await update_failed_login_attempt(session, active_users[0])
+        
+        if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account temporarily locked due to too many failed attempts. Please try again later."
+            )
+        
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # If only one account, return it directly
+    if len(authenticated_users) == 1:
+        return AccountSelectionResponse(
+            requires_account_selection=False,
+            accounts=[],
+            message="Single account found"
+        )
+    
+    # Multiple accounts - return account selection
+    accounts = []
+    for user in authenticated_users:
+        accounts.append(AccountInfo(
+            user_id=user.id,
+            full_name=user.full_name,
+            user_type=user.user_type,
+            artist_band_name=user.artist_band_name
+        ))
+    
+    return AccountSelectionResponse(
+        requires_account_selection=True,
+        accounts=accounts,
+        message=f"Found {len(accounts)} accounts. Please select one to continue."
+    )
+
+@router.post("/login-with-specific-account", response_model=Token)
+async def login_with_specific_account(
+    account_request: AccountLoginRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Login with a specific account ID
+    - Used after account selection
+    - Returns JWT token for the selected account
+    """
+    
+    # Get the specific user
+    user = await get_user_by_id(session, account_request.user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid account"
+        )
+    
+    # Verify email matches
+    if user.email != account_request.email:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid account"
+        )
+    
+    # Check if user is active
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account is deactivated. Please contact support for assistance."
+        )
+    
+    # Check for deleted accounts
+    if (user.email.startswith("ANON_") or user.full_name.startswith("ANON_") or 
+        user.email.startswith("DELETED_") or user.full_name.startswith("DELETED_")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
+        )
+    
+    # Authenticate user
+    authenticated_user = await authenticate_user_by_id(session, account_request.user_id, account_request.password)
+    if not authenticated_user:
+        # Update failed login attempts
+        updated_user = await update_failed_login_attempt(session, user)
+        
+        if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account temporarily locked due to too many failed attempts. Please try again later."
+            )
+        
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid password"
         )
     
     await reset_failed_login_attempts(session, authenticated_user)

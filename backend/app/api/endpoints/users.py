@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
-from app.crud.user import create_user, get_user_by_email, get_all_users
+from app.crud.user import create_user, get_user_by_email, get_all_users, get_all_users_by_email
 from app.schemas.user import UserSignup, UserResponse
 from app.crud.dependencies import get_current_user
 from app.models.user import User
@@ -21,9 +21,20 @@ async def signup_user(
     # Collect all validation errors
     validation_errors = []
     
-    existing_user = await get_user_by_email(session, user_data.email)
-    if existing_user:
-        validation_errors.append("Email already registered")
+    # Check for existing users with this email
+    existing_users = await get_all_users_by_email(session, user_data.email)
+    
+    if existing_users:
+        # For Songwriter and Other: only one account per email allowed
+        if user_data.user_type.value in ["Songwriter", "Other"]:
+            existing_user_type = existing_users[0].user_type.value
+            validation_errors.append(f"Email already registered as {existing_user_type}")
+        else:
+            # For Publisher/Manager: check if there's a different user type
+            for existing_user in existing_users:
+                if existing_user.user_type != user_data.user_type:
+                    validation_errors.append(f"Email already registered as {existing_user.user_type.value}. Cannot create {user_data.user_type.value} account with the same email.")
+                    break
     
     # Check if terms were accepted
     if not user_data.terms_accepted:
