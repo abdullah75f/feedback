@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
-import { loginUser } from '../../api/api';
+import { loginWithAccountSelection, loginUser } from '../../api/api';
+import AccountSelection from './AccountSelection';
 
 export default function SignIn() {
   const navigate = useNavigate();
@@ -16,6 +17,14 @@ export default function SignIn() {
   const [isAccountDeleted, setIsAccountDeleted] = useState(false);
   // const [showDeletionMessage, setShowDeletionMessage] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+  
+  // Account selection state
+  const [showAccountSelection, setShowAccountSelection] = useState(false);
+  const [accountSelectionData, setAccountSelectionData] = useState<{
+    accounts: any[];
+    email: string;
+    password: string;
+  } | null>(null);
 
   // Check for deletion redirect
   useEffect(() => {
@@ -38,7 +47,7 @@ export default function SignIn() {
     setIsAccountDeleted(false);
     setLoading(true);
     try {
-      const { ok, data } = await loginUser(formData.email, formData.password);
+      const { ok, data } = await loginWithAccountSelection(formData.email, formData.password);
       if (!ok) {
         if (data?.detail) {
           const errorMessage = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
@@ -53,9 +62,25 @@ export default function SignIn() {
           setErrors(['Login failed. Please try again.']);
         }
       } else {
-        localStorage.setItem('access_token', data.access_token);
-        setErrors([]);
-        navigate('/dashboard');
+        // Check if account selection is required
+        if (data.requires_account_selection) {
+          setAccountSelectionData({
+            accounts: data.accounts,
+            email: formData.email,
+            password: formData.password
+          });
+          setShowAccountSelection(true);
+        } else {
+          // Single account - proceed with login
+          const loginResponse = await loginUser(formData.email, formData.password);
+          if (loginResponse.ok) {
+            localStorage.setItem('access_token', loginResponse.data.access_token);
+            setErrors([]);
+            navigate('/dashboard');
+          } else {
+            setErrors(['Login failed. Please try again.']);
+          }
+        }
       }
     } catch (err) {
       setErrors(['Network error. Please check if the backend server is running.']);
@@ -64,6 +89,31 @@ export default function SignIn() {
     }
   };
 
+  const handleAccountSelected = (token: any) => {
+    localStorage.setItem('access_token', token.access_token);
+    setShowAccountSelection(false);
+    setAccountSelectionData(null);
+    navigate('/dashboard');
+  };
+
+  const handleBackToLogin = () => {
+    setShowAccountSelection(false);
+    setAccountSelectionData(null);
+  };
+
+
+  // Show account selection if needed
+  if (showAccountSelection && accountSelectionData) {
+    return (
+      <AccountSelection
+        accounts={accountSelectionData.accounts}
+        email={accountSelectionData.email}
+        password={accountSelectionData.password}
+        onAccountSelected={handleAccountSelected}
+        onBack={handleBackToLogin}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col items-center bg-white px-4 py-6">
