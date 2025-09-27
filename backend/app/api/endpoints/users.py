@@ -3,6 +3,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
 from app.crud.user import create_user, get_user_by_email, get_all_users, get_all_users_by_email
 from app.schemas.user import UserSignup, UserResponse
+from app.schemas.auth import AccountInfo
 from app.crud.dependencies import get_current_user
 from app.models.user import User
 from app.services.email_service import send_welcome_email
@@ -80,4 +81,29 @@ async def get_dashboard(current_user: User = Depends(get_current_user)):
         "user_id": current_user.id,
         "verified": current_user.verified.value,
         "created_at": current_user.created_at
-    } 
+    }
+
+@router.get("/accounts", response_model=List[AccountInfo])
+async def get_user_accounts(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    """Get all accounts associated with the current user's email"""
+    
+    # Get all users with the same email
+    users = await get_all_users_by_email(session, current_user.email)
+    
+    # Filter active users only
+    active_users = [user for user in users if user.is_active]
+    
+    # Convert to AccountInfo format
+    accounts = []
+    for user in active_users:
+        accounts.append(AccountInfo(
+            user_id=user.id,
+            full_name=user.full_name,
+            user_type=user.user_type,
+            artist_band_name=user.artist_band_name
+        ))
+    
+    return accounts 

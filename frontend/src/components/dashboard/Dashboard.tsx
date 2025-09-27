@@ -18,6 +18,9 @@ import { UserIcon } from './icons/NavigationIcons';
 // Import API functions
 import { logoutUser } from '../../api/api';
 
+// Import components
+import AccountSwitching from '../authentication/AccountSwitching';
+
 
 
 export default function Dashboard() {
@@ -26,6 +29,10 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabType>('upload');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showAccountSwitching, setShowAccountSwitching] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string>('');
+  const [currentUserFullName, setCurrentUserFullName] = useState<string>('');
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Sync tab with URL parameters
@@ -49,6 +56,26 @@ export default function Dashboard() {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
+  }, []);
+
+  // Load current user info on component mount
+  useEffect(() => {
+    const loadUserInfo = async () => {
+      try {
+        // Get current user info from token
+        const token = localStorage.getItem('access_token');
+        if (token) {
+          // Decode JWT token to get user info (simple base64 decode)
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          setCurrentUserId(payload.user_id);
+          setCurrentUserFullName(payload.full_name);
+        }
+      } catch (error) {
+        console.error('Error loading user info:', error);
+      }
+    };
+
+    loadUserInfo();
   }, []);
 
   const handleTabChange = (tab: TabType) => {
@@ -84,6 +111,36 @@ export default function Dashboard() {
     }
   };
 
+  const handleSwitchAccounts = () => {
+    setShowUserMenu(false);
+    setShowAccountSwitching(true);
+  };
+
+  const handleAccountSwitched = (token: any) => {
+    // Show loading state
+    setIsSwitchingAccount(true);
+    
+    // Store new token
+    localStorage.setItem('access_token', token.access_token);
+    
+    // Update current user ID and full name
+    const payload = JSON.parse(atob(token.access_token.split('.')[1]));
+    setCurrentUserId(payload.user_id);
+    setCurrentUserFullName(payload.full_name);
+    
+    // Close modal and refresh page to load new user data
+    setShowAccountSwitching(false);
+    
+    // Add a small delay to show the loading effect
+    setTimeout(() => {
+      window.location.reload();
+    }, 500);
+  };
+
+  const handleCloseAccountSwitching = () => {
+    setShowAccountSwitching(false);
+  };
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {/* Header */}
@@ -105,6 +162,12 @@ export default function Dashboard() {
           {/* Dropdown Menu */}
           {showUserMenu && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-20">
+              <button
+                onClick={handleSwitchAccounts}
+                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+              >
+                Switch Accounts
+              </button>
               <button
                 onClick={handleLogout}
                 className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
@@ -142,6 +205,22 @@ export default function Dashboard() {
         </nav>
       </div>
 
+      {/* User Greeting */}
+      {currentUserFullName && (
+        <div className="px-4 py-3 bg-gray-50 border-l-4 border-blue-500">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+              <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <p className="text-sm font-medium text-gray-700">
+              Welcome back, <span className="text-blue-600 font-semibold">{currentUserFullName}</span>
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       <main className="flex-1 p-3 pb-20 md:p-4 md:pb-20">
         {activeTab === 'upload' && (
@@ -164,6 +243,27 @@ export default function Dashboard() {
 
       {/* Bottom Navigation */}
       <BottomNavigation />
+
+      {/* Account Switching Modal */}
+      {showAccountSwitching && (
+        <AccountSwitching
+          currentUserId={currentUserId}
+          onAccountSwitched={handleAccountSwitched}
+          onClose={handleCloseAccountSwitching}
+        />
+      )}
+
+      {/* Account Switching Loading Overlay */}
+      {isSwitchingAccount && (
+        <div className="fixed inset-0 bg-white bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 max-w-sm w-full mx-4">
+            <div className="flex items-center justify-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
+              <span className="ml-3 text-gray-600">Switching account...</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 } 
