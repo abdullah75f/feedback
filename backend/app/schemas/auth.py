@@ -39,4 +39,7 @@ class AccountSelectionResponse(BaseModel):
 class AccountLoginRequest(BaseModel):
     user_id: str = Field(..., description="User ID to login with")
     email: str = Field(..., description="Email address")
-    password: str = Field(..., description="Password") 
+    password: str = Field(..., description="Password")
+
+class AccountSwitchRequest(BaseModel):
+    target_user_id: str = Field(..., description="Target user ID to switch to") 

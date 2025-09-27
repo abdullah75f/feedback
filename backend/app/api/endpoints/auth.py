@@ -7,7 +7,7 @@ from app.crud.user import (
     check_and_reset_expired_lockout, create_user, get_user_by_email, get_all_users_by_email, get_user_by_id,
     store_verification_code, verify_reset_code, clear_reset_code
 )
-from app.schemas.auth import UserLogin, Token, PasswordResetConfirm, PasswordResetRequest, AccountSelectionResponse, AccountInfo, AccountLoginRequest
+from app.schemas.auth import UserLogin, Token, PasswordResetConfirm, PasswordResetRequest, AccountSelectionResponse, AccountInfo, AccountLoginRequest, AccountSwitchRequest
 from app.schemas.user import UserSignup
 from app.core.security import (
     create_access_token, generate_password_reset_token, verify_password_reset_token,
@@ -340,6 +340,62 @@ async def reset_password(
     await reset_failed_login_attempts(session, user)
     
     return {"message": "Password reset successfully. Account lockout cleared."}
+
+@router.post("/switch-account", response_model=Token)
+async def switch_account(
+    switch_request: AccountSwitchRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Switch to a different account without password verification
+    - User must be authenticated
+    - Target account must be associated with the same email
+    - Returns new JWT token for the target account
+    """
+    
+    # Get the target user
+    target_user = await get_user_by_id(session, switch_request.target_user_id)
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Target account not found"
+        )
+    
+    # Verify that the target account has the same email as current user
+    if target_user.email != current_user.email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot switch to account with different email"
+        )
+    
+    # Check if target user is active
+    if not target_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Target account is deactivated"
+        )
+    
+    # Check for deleted accounts
+    if (target_user.email.startswith("ANON_") or target_user.full_name.startswith("ANON_") or 
+        target_user.email.startswith("DELETED_") or target_user.full_name.startswith("DELETED_")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Target account has been permanently deleted"
+        )
+    
+    # Create new access token for the target account
+    access_token = create_access_token(
+        data={"user_id": target_user.id, "full_name": target_user.full_name}
+    )
+    
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in=1440 * 60,  
+        user_id=str(target_user.id),
+        full_name=target_user.full_name
+    )
 
 @router.post("/logout")
 async def logout():

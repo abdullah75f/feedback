@@ -98,6 +98,35 @@ export async function logoutUser() {
   }
 }
 
+// Get all accounts associated with current user's email
+export async function getUserAccounts() {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/users/accounts`, {
+    method: 'GET',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+// Switch to a different account without password verification
+export async function switchToAccount(targetUserId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/switch-account`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ target_user_id: targetUserId }),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
 // Song API functions
 export async function uploadSong(
   file: File,
