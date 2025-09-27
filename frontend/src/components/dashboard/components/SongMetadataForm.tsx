@@ -15,7 +15,7 @@ interface SongMetadataFormProps {
 // Amazing AudD Verification Loading Component
 const AudDVerificationLoader: React.FC = () => {
   return (
-    <div className="fixed inset-0 bg-transparent flex items-center justify-center z-50">
+  <div className="fixed inset-0 backdrop-blur-md flex items-center justify-center z-50">
       <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md mx-4 text-center">
         {/* Animated Music Note Icon */}
         <div className="mb-6">
