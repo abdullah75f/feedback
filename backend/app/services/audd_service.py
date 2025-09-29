@@ -131,18 +131,9 @@ class AudDService:
             
             # Check if API key is available
             if not self.api_key:
-                logger.warning("AudD API key not configured - using mock verification for testing")
-                # For testing purposes, return a mock verification result
-                return AudDMetadataResponse(
-                    verified=True,
-                    needs_review=False,
-                    artist_name=artist_name or "Test Artist",
-                    title="Test Song",
-                    duration=180.0,
-                    isrc=isrc or "TEST12345678",
-                    confidence=0.95,
-                    verification_notes="Mock verification (no API key configured)"
-                )
+                logger.warning("AudD API key not configured - returning no match response")
+                # Return no match response when API key is not configured
+                return self._get_fallback_response()
             
             # If we have encryption details, decrypt the file first
             decrypted_file_path = None
@@ -390,10 +381,10 @@ class AudDService:
         This prompts for manual entry and flags for review
         """
         return AudDMetadataResponse(
-            artist_name=artist_name,  # Use provided artist name as fallback
+            artist_name=None,  # Don't use user's artist name as fallback - AudD didn't find anything
             title=None,
             duration=None,
-            isrc=isrc,  # Use provided ISRC as fallback
+            isrc=None,  # Don't use provided ISRC as fallback - AudD didn't find anything
             confidence=None,
             verified=False,
             needs_review=True  # Flag for manual review when API fails

@@ -60,7 +60,7 @@ export function useBatchFileUpload() {
         ...prev,
         files: prev.files.map((f, idx) => idx === i ? { ...f, status: 'uploading' } : f)
       }));
-      const response = await uploadSong(file, file.name.replace(/\.[^/.]+$/, ''));
+      const response = await uploadSong(file, '');
       if (response.ok) {
         setUploadSession(prev => ({
           ...prev,
@@ -70,6 +70,26 @@ export function useBatchFileUpload() {
         setUploadedSongId(response.data.id);
         uploadedSongIdsRef.current.push(response.data.id);
         setSelectedFile(file);
+        
+        // Check if AudD found a match
+        const auddTitle = response.data.audd_title;
+        const auddArtist = response.data.audd_artist_name;
+        const auddIsrc = response.data.audd_isrc;
+        
+        // Check if AudD found artist information - this determines commercial release status
+        const isCommercialRelease = !!(auddTitle && auddArtist);
+        
+        // Store AudD results for the metadata form
+        setUploadSession(prev => ({
+          ...prev,
+          auddResults: {
+            title: auddTitle,
+            artist: auddArtist,
+            isrc: auddIsrc,
+            isCommercialRelease: isCommercialRelease
+          }
+        }));
+        
         setShowMetadataForm(true);
         await new Promise<void>(resolve => {
           metadataCompletionResolver.current = resolve;

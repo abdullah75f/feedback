@@ -8,8 +8,11 @@ interface SongMetadataFormProps {
     commercial_release: CommercialReleaseStatus;
   }, clearISRC: () => void) => void;
   onCancel: () => void;
-  initialTitle?: string;
   isLoading?: boolean;
+  auddTitle?: string;
+  auddArtist?: string;
+  auddIsrc?: string;
+  isCommercialRelease?: boolean;
 }
 
 // Amazing AudD Verification Loading Component
@@ -86,16 +89,26 @@ const AudDVerificationLoader: React.FC = () => {
 export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
   onSubmit,
   onCancel,
-  initialTitle = '',
-  isLoading = false
+  isLoading = false,
+  auddTitle,
+  auddArtist,
+  auddIsrc,
+  isCommercialRelease = false
 }) => {
-  const [title, setTitle] = useState(initialTitle);
+  const [title, setTitle] = useState('');
   const [isrc, setIsrc] = useState('');
   const [commercialRelease, setCommercialRelease] = useState<CommercialReleaseStatus>(
-    CommercialReleaseStatus.NO
+    isCommercialRelease ? CommercialReleaseStatus.YES : CommercialReleaseStatus.NO
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isUnreleased, setIsUnreleased] = useState(!isCommercialRelease);
+
+  // Update commercial release status when user toggles unreleased/released
+  const handleUnreleasedToggle = (unreleased: boolean) => {
+    setIsUnreleased(unreleased);
+    setCommercialRelease(unreleased ? CommercialReleaseStatus.NO : CommercialReleaseStatus.YES);
+  };
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -170,6 +183,62 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
           Song Metadata
         </h3>
         
+        {/* AudD Results */}
+        {auddTitle && auddArtist ? (
+          <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
+            <div className="flex items-center mb-2">
+              <svg className="w-5 h-5 text-green-500 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+              </svg>
+              <h4 className="text-sm font-medium text-green-800">Song Recognized</h4>
+            </div>
+            <p className="text-sm text-green-700">
+              <strong>Title:</strong> {auddTitle}<br/>
+              <strong>Artist:</strong> {auddArtist}
+              {auddIsrc && <><br/><strong>ISRC:</strong> {auddIsrc}</>}
+            </p>
+          </div>
+        ) : (
+          <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <div className="flex items-center mb-2">
+              <svg className="w-5 h-5 text-yellow-500 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <h4 className="text-sm font-medium text-yellow-800">Song Not Recognized</h4>
+            </div>
+            <p className="text-sm text-yellow-700 mb-3">
+              We couldn't find this song in our AudD database. Is this an unreleased work?
+            </p>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-yellow-800">Commercial Release Status:</p>
+              <div className="flex space-x-3">
+                <button
+                  type="button"
+                  onClick={() => handleUnreleasedToggle(true)}
+                  className={`px-3 py-1 text-xs rounded-full ${
+                    isUnreleased 
+                      ? 'bg-yellow-600 text-white' 
+                      : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                  }`}
+                >
+                  Yes, unreleased
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUnreleasedToggle(false)}
+                  className={`px-3 py-1 text-xs rounded-full ${
+                    !isUnreleased 
+                      ? 'bg-yellow-600 text-white' 
+                      : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                  }`}
+                >
+                  No, it's released
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Title */}
           <div>
@@ -222,42 +291,6 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
             </p>
           </div>
 
-          {/* Commercial Release */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Commercial Release Status
-            </label>
-            <div className="space-y-2">
-              <label className="flex items-center">
-                <input
-                  type="radio"
-                  value={CommercialReleaseStatus.NO}
-                  checked={commercialRelease === CommercialReleaseStatus.NO}
-                  onChange={(e) => setCommercialRelease(e.target.value as CommercialReleaseStatus)}
-                  className="mr-2 text-blue-600 focus:ring-blue-500"
-                  disabled={isLoading || isVerifying}
-                />
-                <span className="text-sm text-gray-700">No - Original composition</span>
-              </label>
-              <label className="flex items-center">
-                <input
-                  type="radio"
-                  value={CommercialReleaseStatus.YES}
-                  checked={commercialRelease === CommercialReleaseStatus.YES}
-                  onChange={(e) => setCommercialRelease(e.target.value as CommercialReleaseStatus)}
-                  className="mr-2 text-blue-600 focus:ring-blue-500"
-                  disabled={isLoading || isVerifying}
-                />
-                <span className="text-sm text-gray-700">Yes - Commercial release</span>
-              </label>
-            </div>
-            <p className="mt-1 text-xs text-gray-500">
-              {commercialRelease === CommercialReleaseStatus.YES 
-                ? "We'll automatically fetch metadata from our database to verify your song."
-                : "You'll need to manually enter the song details."
-              }
-            </p>
-          </div>
 
           {/* Buttons */}
           <div className="flex space-x-3 pt-4">

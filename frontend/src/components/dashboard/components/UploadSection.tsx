@@ -3,7 +3,6 @@ import { UploadIcon } from '../icons/UploadIcon';
 import { useFileUpload } from '../hooks/useFileUpload';
 import { useBatchFileUpload } from '../hooks/useBatchFileUpload';
 import { SongMetadataForm } from './SongMetadataForm';
-import PrivacyConsentModal from '../../common/PrivacyConsentModal';
 import type { Song } from '../../../types/song';
 // import { uploadSong, updateSongMetadata } from '../../../api/api';
 
@@ -19,10 +18,6 @@ interface UploadSectionProps {
 // }
 
 export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) => {
-  // Privacy consent state
-  const [showPrivacyConsent, setShowPrivacyConsent] = useState(false);
-  const [pendingFiles, setPendingFiles] = useState<FileList | null>(null);
-  const [pendingIsBatch, setPendingIsBatch] = useState(false);
 
   // Listen for batch upload completion
   React.useEffect(() => {
@@ -66,50 +61,15 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 1 && !files[0].webkitRelativePath) {
-      // Single file upload - show privacy consent first
-      setPendingFiles(e.target.files);
-      setPendingIsBatch(false);
-      setShowPrivacyConsent(true);
+      // Single file upload - proceed directly without privacy consent
+      handleSingleFileSelect(e);
     } else {
-      // Batch/folder upload - show privacy consent first
-      setPendingFiles(e.target.files);
-      setPendingIsBatch(true);
-      setShowPrivacyConsent(true);
+      // Batch/folder upload - proceed directly without privacy consent
+      batchUpload.handleBatchFileSelect(e);
     }
   };
 
   const [isUploading] = useState(false);
-
-  // Privacy consent handlers
-  const handlePrivacyAccept = () => {
-    setShowPrivacyConsent(false);
-    if (pendingFiles) {
-      if (pendingIsBatch) {
-        // Create a new event-like object for batch upload
-        const mockEvent = {
-          target: { files: pendingFiles }
-        } as React.ChangeEvent<HTMLInputElement>;
-        batchUpload.handleBatchFileSelect(mockEvent);
-      } else {
-        // Create a new event-like object for single upload
-        const mockEvent = {
-          target: { files: pendingFiles }
-        } as React.ChangeEvent<HTMLInputElement>;
-        handleSingleFileSelect(mockEvent);
-      }
-      setPendingFiles(null);
-    }
-  };
-
-  const handlePrivacyDecline = () => {
-    setShowPrivacyConsent(false);
-    setPendingFiles(null);
-    // Reset all file inputs to ensure they can be used again
-    const fileInputs = document.querySelectorAll('input[type="file"]') as NodeListOf<HTMLInputElement>;
-    fileInputs.forEach(input => {
-      input.value = '';
-    });
-  };
 
   // Show metadata form for single upload
   if (showMetadataForm && selectedFile && !batchUpload.showMetadataForm) {
@@ -118,8 +78,11 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
         <SongMetadataForm
           onSubmit={(data, clearISRC) => handleMetadataSubmitImmediate(data, clearISRC)}
           onCancel={() => handleCancel(() => onSongUploaded?.({} as any))}
-          initialTitle={selectedFile?.name.replace(/\.[^/.]+$/, '') || ''}
           isLoading={isUploading}
+          auddTitle={uploadSession.auddResults?.title}
+          auddArtist={uploadSession.auddResults?.artist}
+          auddIsrc={uploadSession.auddResults?.isrc}
+          isCommercialRelease={uploadSession.auddResults?.isCommercialRelease || false}
         />
       </div>
     );
@@ -145,8 +108,11 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
         <SongMetadataForm
           onSubmit={(data, clearISRC) => batchUpload.handleMetadataSubmitImmediate(data, clearISRC)}
           onCancel={batchUpload.cancelCurrentFile}
-          initialTitle={batchUpload.selectedFile?.name.replace(/\.[^/.]+$/, '') || ''}
           isLoading={batchUpload.isUploading}
+          auddTitle={batchUpload.uploadSession.auddResults?.title}
+          auddArtist={batchUpload.uploadSession.auddResults?.artist}
+          auddIsrc={batchUpload.uploadSession.auddResults?.isrc}
+          isCommercialRelease={batchUpload.uploadSession.auddResults?.isCommercialRelease}
         />
       </div>
     );
@@ -457,12 +423,6 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
         </div>
       </div>
       
-      {/* Privacy Consent Modal */}
-      <PrivacyConsentModal
-        isVisible={showPrivacyConsent}
-        onAccept={handlePrivacyAccept}
-        onDecline={handlePrivacyDecline}
-      />
       
       {/* Batch Upload Section */}
       {/* <BatchUploadSection /> */}
