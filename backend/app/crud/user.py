@@ -108,6 +108,39 @@ async def update_failed_login_attempt(session: AsyncSession, user: User) -> User
     await session.refresh(user)
     return user
 
+async def update_failed_login_attempts_for_all_users(session: AsyncSession, email: str) -> list[User]:
+    """
+    Update failed login attempt count for ALL users with the same email
+    Args:
+        session: Database session
+        email: User's email
+    Returns:
+        List of updated user objects
+    """
+    # Get all users with this email
+    users = await get_all_users_by_email(session, email)
+    updated_users = []
+    
+    for user in users:
+        user.failed_login_attempts += 1
+        user.last_failed_login = datetime.now(timezone.utc).replace(tzinfo=None)
+        
+        # Lock account if max attempts reached
+        from app.core.config import settings
+        if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
+            user.account_locked_until = calculate_lockout_until().replace(tzinfo=None)
+        
+        session.add(user)
+        updated_users.append(user)
+    
+    await session.commit()
+    
+    # Refresh all users
+    for user in updated_users:
+        await session.refresh(user)
+    
+    return updated_users
+
 async def reset_failed_login_attempts(session: AsyncSession, user: User) -> User:
     """
     Reset user's failed login attempts after successful login
@@ -125,6 +158,34 @@ async def reset_failed_login_attempts(session: AsyncSession, user: User) -> User
     await session.commit()
     await session.refresh(user)
     return user
+
+async def reset_failed_login_attempts_for_all_users(session: AsyncSession, email: str) -> list[User]:
+    """
+    Reset failed login attempts for ALL users with the same email
+    Args:
+        session: Database session
+        email: User's email
+    Returns:
+        List of updated user objects
+    """
+    # Get all users with this email
+    users = await get_all_users_by_email(session, email)
+    updated_users = []
+    
+    for user in users:
+        user.failed_login_attempts = 0
+        user.last_failed_login = None
+        user.account_locked_until = None
+        session.add(user)
+        updated_users.append(user)
+    
+    await session.commit()
+    
+    # Refresh all users
+    for user in updated_users:
+        await session.refresh(user)
+    
+    return updated_users
 
 async def check_and_reset_expired_lockout(session: AsyncSession, user: User) -> User:
     """
@@ -165,29 +226,62 @@ async def update_user_password(session: AsyncSession, user: User, new_password: 
     await session.refresh(user)
     return user
 
+async def update_user_password_for_all_users(session: AsyncSession, email: str, new_password: str) -> list[User]:
+    """
+    Update password for ALL users with the same email
+    Args:
+        session: Database session
+        email: User's email
+        new_password: New plain text password
+    Returns:
+        List of updated user objects
+    """
+    # Get all users with this email
+    users = await get_all_users_by_email(session, email)
+    updated_users = []
+    
+    hashed_password = hash_password(new_password)
+    
+    for user in users:
+        user.password = hashed_password
+        session.add(user)
+        updated_users.append(user)
+    
+    await session.commit()
+    
+    # Refresh all users
+    for user in updated_users:
+        await session.refresh(user)
+    
+    return updated_users
+
 async def store_verification_code(session: AsyncSession, email: str, code: str, expires_at: datetime) -> bool:
     """
-    Store verification code for password reset
+    Store verification code for password reset for ALL users with the same email
     Args:
         session: Database session
         email: User's email
         code: 6-digit verification code
         expires_at: Expiration timestamp
     Returns:
-        True if stored successfully, False if user not found
+        True if stored successfully, False if no users found
     """
-    user = await get_user_by_email(session, email)
-    if not user:
+    users = await get_all_users_by_email(session, email)
+    if not users:
         return False
     
-    user.reset_code = code
-    user.reset_code_expires = expires_at
+    # Store the same code for all users with this email
+    for user in users:
+        user.reset_code = code
+        user.reset_code_expires = expires_at
+        session.add(user)
+    
     await session.commit()
     return True
 
 async def verify_reset_code(session: AsyncSession, email: str, code: str) -> Optional[User]:
     """
-    Verify reset code and return user if valid
+    Verify reset code and return user if valid (checks all users with the same email)
     Args:
         session: Database session
         email: User's email
@@ -195,27 +289,33 @@ async def verify_reset_code(session: AsyncSession, email: str, code: str) -> Opt
     Returns:
         User object if code is valid, None if invalid/expired
     """
-    user = await get_user_by_email(session, email)
-    if not user:
+    users = await get_all_users_by_email(session, email)
+    if not users:
         return None
     
-    # Check if code matches and is not expired
-    if (user.reset_code == code and 
-        user.reset_code_expires and 
-        not is_verification_code_expired(user.reset_code_expires)):
-        return user
+    # Check all users with this email for a valid code
+    for user in users:
+        if (user.reset_code == code and 
+            user.reset_code_expires and 
+            not is_verification_code_expired(user.reset_code_expires)):
+            return user
     
     return None
 
 async def clear_reset_code(session: AsyncSession, user: User) -> None:
     """
-    Clear reset code after successful password reset
+    Clear reset code after successful password reset for ALL users with the same email
     Args:
         session: Database session
         user: User object
     """
-    user.reset_code = None
-    user.reset_code_expires = None
+    users = await get_all_users_by_email(session, user.email)
+    
+    for user in users:
+        user.reset_code = None
+        user.reset_code_expires = None
+        session.add(user)
+    
     await session.commit()
 
 async def get_user_by_email_for_reset(session: AsyncSession, email: str) -> Optional[User]:

@@ -76,8 +76,22 @@ export const SongConfirmationModal = ({
   };
 
   const formatSongName = (songString: string) => {
-    const [artist, title] = songString.split('/');
-    return { artist: artist || 'Unknown Artist', title: title || 'Unknown Title' };
+    // Handle low confidence songs that return "***/***"
+    if (songString === '***/***' || songString.includes('***')) {
+      return { artist: 'Unknown Artist', title: 'Unknown Title' };
+    }
+    
+    // Split the song string which should be in format "Artist/Title"
+    const parts = songString.split('/');
+    if (parts.length >= 2) {
+      return { 
+        artist: parts[0] || 'Unknown Artist', 
+        title: parts[1] || 'Unknown Title' 
+      };
+    }
+    
+    // Fallback if format is unexpected
+    return { artist: 'Unknown Artist', title: songString || 'Unknown Title' };
   };
 
   if (!isVisible) return null;

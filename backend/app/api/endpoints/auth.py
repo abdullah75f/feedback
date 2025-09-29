@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db.database import get_db
 from app.crud.user import (
-    authenticate_user, authenticate_user_by_id, update_failed_login_attempt, reset_failed_login_attempts,
-    get_user_by_email_for_reset, update_user_password,
+    authenticate_user, authenticate_user_by_id, update_failed_login_attempt, update_failed_login_attempts_for_all_users, reset_failed_login_attempts, reset_failed_login_attempts_for_all_users,
+    get_user_by_email_for_reset, update_user_password, update_user_password_for_all_users,
     check_and_reset_expired_lockout, create_user, get_user_by_email, get_all_users_by_email, get_user_by_id,
     store_verification_code, verify_reset_code, clear_reset_code
 )
@@ -66,13 +66,16 @@ async def login(
     for user in active_users:
         if await authenticate_user_by_id(session, user.id, user_credentials.password):
             authenticated_user = user
+            # Reset failed login attempts for ALL users as soon as password is correct
+            await reset_failed_login_attempts_for_all_users(session, user_credentials.email)
             break
     
     if not authenticated_user:
-        # Update failed login attempts for the first user (for lockout tracking)
-        updated_user = await update_failed_login_attempt(session, active_users[0])
+        # Update failed login attempts for ALL users with this email
+        updated_users = await update_failed_login_attempts_for_all_users(session, user_credentials.email)
 
-        if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
+        # Check if any user is locked (use the first one for lockout check)
+        if updated_users and is_account_locked(updated_users[0].failed_login_attempts, updated_users[0].last_failed_login, updated_users[0].account_locked_until):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Account temporarily locked due to too many failed attempts. Please try again later."
@@ -82,8 +85,6 @@ async def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password"
         )
-    
-    await reset_failed_login_attempts(session, authenticated_user)
     
     # Create access token
     access_token = create_access_token(
@@ -120,10 +121,10 @@ async def login_with_account_selection(
     # Filter active users only
     active_users = [user for user in users if user.is_active]
     if not active_users:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Account is deactivated. Please contact support for assistance."
-        )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is deactivated. Please contact support for assistance."
+            )
     
     # Check for deleted accounts
     for user in active_users:
@@ -136,15 +137,22 @@ async def login_with_account_selection(
     
     # Try to authenticate with each user
     authenticated_users = []
+    password_verified = False
     for user in active_users:
         if await authenticate_user_by_id(session, user.id, user_credentials.password):
             authenticated_users.append(user)
+            password_verified = True
+    
+    # If password is correct, reset failed login attempts for ALL users
+    if password_verified:
+        await reset_failed_login_attempts_for_all_users(session, user_credentials.email)
     
     if not authenticated_users:
-        # Update failed login attempts for the first user (for lockout tracking)
-        updated_user = await update_failed_login_attempt(session, active_users[0])
+        # Update failed login attempts for ALL users with this email
+        updated_users = await update_failed_login_attempts_for_all_users(session, user_credentials.email)
         
-        if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
+        # Check if any user is locked (use the first one for lockout check)
+        if updated_users and is_account_locked(updated_users[0].failed_login_attempts, updated_users[0].last_failed_login, updated_users[0].account_locked_until):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Account temporarily locked due to too many failed attempts. Please try again later."
@@ -223,10 +231,11 @@ async def login_with_specific_account(
     # Authenticate user
     authenticated_user = await authenticate_user_by_id(session, account_request.user_id, account_request.password)
     if not authenticated_user:
-        # Update failed login attempts
-        updated_user = await update_failed_login_attempt(session, user)
-        
-        if is_account_locked(updated_user.failed_login_attempts, updated_user.last_failed_login, updated_user.account_locked_until):
+        # Update failed login attempts for ALL users with this email
+        updated_users = await update_failed_login_attempts_for_all_users(session, user.email)
+   
+        # Check if any user is locked (use the first one for lockout check)
+        if updated_users and is_account_locked(updated_users[0].failed_login_attempts, updated_users[0].last_failed_login, updated_users[0].account_locked_until):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Account temporarily locked due to too many failed attempts. Please try again later."
@@ -265,13 +274,16 @@ async def forgot_password(
     - Sends email with code
     """
     
-    # Get user by email
-    user = await get_user_by_email(session, reset_request.email)
-    if not user:
+    # Get users by email (check if any user exists with this email)
+    users = await get_all_users_by_email(session, reset_request.email)
+    if not users:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    
+    # Use the first user for email sending (all users have the same email)
+    user = users[0]
     
     # Generate 6-digit verification code
     verification_code = generate_verification_code()
@@ -310,13 +322,16 @@ async def reset_password(
     - Updates user password
     """
     
-    # Get user by email
-    user = await get_user_by_email(session, reset_data.email)
-    if not user:
+    # Get users by email (check if any user exists with this email)
+    users = await get_all_users_by_email(session, reset_data.email)
+    if not users:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    
+    # Use the first user for verification (all users have the same email)
+    user = users[0]
     
     # Validate password strength
     is_valid, error_message = validate_password_strength(reset_data.new_password)
@@ -334,12 +349,12 @@ async def reset_password(
             detail="Invalid or expired verification code"
         )
     
-    # Update password and clear reset code
-    await update_user_password(session, user, reset_data.new_password)
+    # Update password for ALL users with this email and clear reset code
+    await update_user_password_for_all_users(session, user.email, reset_data.new_password)
     await clear_reset_code(session, user)
-    await reset_failed_login_attempts(session, user)
+    await reset_failed_login_attempts_for_all_users(session, user.email)
     
-    return {"message": "Password reset successfully. Account lockout cleared."}
+    return {"message": "Password reset successfully for all accounts. Account lockout cleared for all accounts."}
 
 @router.post("/switch-account", response_model=Token)
 async def switch_account(

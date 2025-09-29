@@ -229,6 +229,7 @@ export default function Signup() {
                 onChange={handleInputChange}
                 placeholder="Enter your password"
                 className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent pr-10"
+                autoComplete="new-password"
                 required
                 ref={passwordInputRef}
               />
@@ -300,6 +301,7 @@ export default function Signup() {
                 onChange={handleInputChange}
                 placeholder="Confirm your password"
                 className="w-full border border-gray-300 rounded-lg px-3 py-2.5 sm:py-3 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent pr-10"
+                autoComplete="new-password"
                 required
                 ref={confirmPasswordInputRef}
               />
