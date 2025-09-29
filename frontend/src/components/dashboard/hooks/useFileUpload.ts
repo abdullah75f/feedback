@@ -116,9 +116,8 @@ export const useFileUpload = () => {
           )
         }));
       }, 200);
-      // Upload with filename as title (extract name without extension)
-      const filenameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-      const response = await uploadSong(file, filenameWithoutExt);
+      // Upload with empty title - user will fill it in metadata form
+      const response = await uploadSong(file, '');
       clearInterval(progressInterval);
       // If this file was cancelled, delete the song from backend if created
       if (cancelledFilesRef.current.has(file) && response.ok && response.data?.id) {
@@ -139,6 +138,27 @@ export const useFileUpload = () => {
         }));
         setUploadedSongId(response.data.id);
         setSelectedFile(file); // <-- Ensure selectedFile is set so metadata form appears
+        
+        // Check if AudD found a match
+        const auddTitle = response.data.audd_title;
+        const auddArtist = response.data.audd_artist_name;
+        const auddIsrc = response.data.audd_isrc;
+        
+        // Check if AudD found artist information - this determines commercial release status
+        const isCommercialRelease = !!(auddTitle && auddArtist);
+        
+        // Store AudD results for the metadata form
+        setUploadSession(prev => ({
+          ...prev,
+          auddResults: {
+            title: auddTitle,
+            artist: auddArtist,
+            isrc: auddIsrc,
+            isCommercialRelease: isCommercialRelease
+          }
+        }));
+        
+        // Always show metadata form
         setShowMetadataForm(true);
       } else {
         // Check for specific embedding error and show user-friendly message

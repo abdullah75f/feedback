@@ -137,7 +137,7 @@ export async function uploadSong(
 ) {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('title', title);
+  formData.append('title', title || ''); // Use empty string if no title provided
   if (isrc) formData.append('isrc', isrc);
   formData.append('commercial_release', commercialRelease);
 
@@ -224,6 +224,7 @@ export async function updateSongMetadata(
   const result = await response.json();
   return { ok: response.ok, data: result };
 }
+
 
 export async function deleteSong(songId: string) {
   const token = localStorage.getItem('access_token');

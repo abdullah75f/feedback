@@ -87,4 +87,10 @@ export interface UploadSession {
   files: FileUploadState[];
   totalProgress: number;
   isUploading: boolean;
+  auddResults?: {
+    title?: string;
+    artist?: string;
+    isrc?: string;
+    isCommercialRelease?: boolean;
+  };
 } 
