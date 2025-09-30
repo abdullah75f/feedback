@@ -1913,7 +1913,7 @@ async def post_chunk(
             if song:
                 if confidence > v_id_service.confidence_min:
                     response_data = dict(
-                        detected_song = song.title,  # Return the actual song title
+                        detected_song = True,
                         matched_song_title=song.title,
                         processing_time = time.time()-tic,
                         matched_song_artist="", ## TODO: Update this

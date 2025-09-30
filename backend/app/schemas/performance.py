@@ -9,6 +9,10 @@ class Currency(str, Enum):
     USD = "USD"
     AUD = "AUD"
 
+class ShowType(str, Enum):
+    SUPPORT = "SUPPORT"
+    HEADLINE = "HEADLINE"
+
 # Request schemas
 class VenueData(BaseModel):
     name: str = Field(..., max_length=255)
@@ -18,6 +22,9 @@ class VenueData(BaseModel):
 
 class FinancialData(BaseModel):
     gross_ticket_sales: float = Field(..., gt=0)
+    additional_income: float = Field(default=0.0, ge=0)
+    total_incomes: float = Field(default=0.0, ge=0)
+    show_type: ShowType = ShowType.HEADLINE
     currency: Currency = Currency.USD
 
 class LPRSubmission(BaseModel):
@@ -45,6 +52,9 @@ class PerformanceResponse(BaseModel):
     venue_lat: Optional[float]
     venue_lng: Optional[float]
     gross_ticket_sales: float
+    additional_income: float
+    total_incomes: float
+    show_type: ShowType
     currency: Currency
     submit_lpr: bool
     is_completed: bool

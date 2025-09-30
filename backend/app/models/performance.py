@@ -10,6 +10,10 @@ class Currency(enum.Enum):
     USD = "USD"
     AUD = "AUD"
 
+class ShowType(enum.Enum):
+    SUPPORT = "SUPPORT"
+    HEADLINE = "HEADLINE"
+
 class Performance(SQLModel, table=True):
     id: str | None = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     
@@ -27,6 +31,9 @@ class Performance(SQLModel, table=True):
     
     # Financial Information
     gross_ticket_sales: float = Field()
+    additional_income: float = Field(default=0.0)
+    total_incomes: float = Field(default=0.0)
+    show_type: ShowType = Field(default=ShowType.HEADLINE)
     currency: Currency = Field(default=Currency.USD)
     
     # LPR Submission
