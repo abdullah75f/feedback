@@ -17,6 +17,9 @@ class PerformanceCRUD:
         """Create a new performance record with all related data"""
         logger.info(f"📝 Creating performance record for user: {user_id}")
         
+        # Calculate total incomes
+        total_incomes = performance_data.financial.gross_ticket_sales + performance_data.financial.additional_income
+        
         # Create performance record
         performance = Performance(
             user_id=user_id,
@@ -26,6 +29,9 @@ class PerformanceCRUD:
             venue_lat=performance_data.venue.lat,
             venue_lng=performance_data.venue.lng,
             gross_ticket_sales=performance_data.financial.gross_ticket_sales,
+            additional_income=performance_data.financial.additional_income,
+            total_incomes=total_incomes,
+            show_type=performance_data.financial.show_type,
             currency=performance_data.financial.currency,
             submit_lpr=performance_data.lpr_submission.submit_lpr,
             is_completed=True
