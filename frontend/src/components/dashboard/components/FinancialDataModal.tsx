@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import type { FinancialData } from '../types';
 import { 
   formatCurrency, 
@@ -24,6 +24,7 @@ export const FinancialDataModal = ({
 }: FinancialDataModalProps) => {
   const [financial, setFinancial] = useState<FinancialData>(getDefaultFinancialData());
   const [inputValue, setInputValue] = useState('');
+  const [additionalIncomeValue, setAdditionalIncomeValue] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const handleAmountChange = (value: string) => {
@@ -33,13 +34,24 @@ export const FinancialDataModal = ({
     setError(null);
   };
 
+  const handleAdditionalIncomeChange = (value: string) => {
+    setAdditionalIncomeValue(value);
+    const parsedAmount = parseCurrencyInput(value);
+    setFinancial(prev => ({ ...prev, additionalIncome: parsedAmount }));
+    setError(null);
+  };
+
   const handleCurrencyChange = (currency: SupportedCurrency) => {
     setFinancial(prev => ({ ...prev, currency }));
   };
 
+  const handleShowTypeChange = (showType: 'SUPPORT' | 'HEADLINE') => {
+    setFinancial(prev => ({ ...prev, showType }));
+  };
+
   const handleConfirm = () => {
     if (!validateFinancialData(financial)) {
-      setError('Please enter a valid ticket sales amount.');
+      setError('Please enter a valid ticket sales amount and select a show type.');
       return;
     }
 
@@ -50,6 +62,23 @@ export const FinancialDataModal = ({
     if (financial.grossTicketSales === 0) return '';
     return formatCurrency(financial.grossTicketSales, financial.currency);
   };
+
+  const formatAdditionalIncomeAmount = () => {
+    if (financial.additionalIncome === 0) return '';
+    return formatCurrency(financial.additionalIncome, financial.currency);
+  };
+
+  const formatTotalAmount = () => {
+    const total = financial.grossTicketSales + financial.additionalIncome;
+    if (total === 0) return '';
+    return formatCurrency(total, financial.currency);
+  };
+
+  // Update totalIncomes whenever grossTicketSales or additionalIncome changes
+  React.useEffect(() => {
+    const total = financial.grossTicketSales + financial.additionalIncome;
+    setFinancial(prev => ({ ...prev, totalIncomes: total }));
+  }, [financial.grossTicketSales, financial.additionalIncome]);
 
   if (!isVisible) return null;
 
@@ -125,6 +154,61 @@ export const FinancialDataModal = ({
               )}
             </div>
 
+            {/* Additional Income Input */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Additional Income (merch, bar sales, etc.)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
+                  {formatCurrency(0, financial.currency).replace('0.00', '')}
+                </span>
+                <input
+                  type="text"
+                  value={additionalIncomeValue}
+                  onChange={(e) => handleAdditionalIncomeChange(e.target.value)}
+                  className="w-full pl-8 pr-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="0.00"
+                />
+              </div>
+              {financial.additionalIncome > 0 && (
+                <div className="mt-2 text-sm text-gray-600">
+                  Formatted: {formatAdditionalIncomeAmount()}
+                </div>
+              )}
+            </div>
+
+            {/* Show Type Selection */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Show Type
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => handleShowTypeChange('HEADLINE')}
+                  className={`p-3 text-left rounded-lg border transition-colors ${
+                    financial.showType === 'HEADLINE'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="font-medium">Headline Show</div>
+                  <div className="text-sm text-gray-500">Main performer</div>
+                </button>
+                <button
+                  onClick={() => handleShowTypeChange('SUPPORT')}
+                  className={`p-3 text-left rounded-lg border transition-colors ${
+                    financial.showType === 'SUPPORT'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="font-medium">Support Show</div>
+                  <div className="text-sm text-gray-500">Opening act</div>
+                </button>
+              </div>
+            </div>
+
             {/* Error Display */}
             {error && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -133,11 +217,23 @@ export const FinancialDataModal = ({
             )}
 
             {/* Summary */}
-            {financial.grossTicketSales > 0 && (
+            {(financial.grossTicketSales > 0 || financial.additionalIncome > 0) && (
               <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-                <div className="text-sm text-green-600 mb-0.5">Summary</div>
-                <div className="font-medium text-green-800">
-                  Total: {formatDisplayAmount()}
+                <div className="text-sm text-green-600 mb-2">Summary</div>
+                <div className="space-y-1">
+                  {financial.grossTicketSales > 0 && (
+                    <div className="text-sm text-green-800">
+                      Ticket Sales: {formatDisplayAmount()}
+                    </div>
+                  )}
+                  {financial.additionalIncome > 0 && (
+                    <div className="text-sm text-green-800">
+                      Additional Income: {formatAdditionalIncomeAmount()}
+                    </div>
+                  )}
+                  <div className="font-medium text-green-800 border-t border-green-300 pt-1">
+                    Total: {formatTotalAmount()}
+                  </div>
                 </div>
               </div>
             )}

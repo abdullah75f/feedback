@@ -68,6 +68,9 @@ export const PostConfirmationWorkflow = ({
           },
           financial: {
             gross_ticket_sales: financial.grossTicketSales,
+            additional_income: financial.additionalIncome,
+            total_incomes: financial.totalIncomes,
+            show_type: financial.showType,
             currency: financial.currency
           },
           lpr_submission: {

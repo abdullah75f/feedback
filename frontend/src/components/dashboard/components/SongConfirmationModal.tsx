@@ -84,10 +84,9 @@ export const SongConfirmationModal = ({
     // Split the song string which should be in format "Artist/Title"
     const parts = songString.split('/');
     if (parts.length >= 2) {
-      return { 
-        artist: parts[0] || 'Unknown Artist', 
-        title: parts[1] || 'Unknown Title' 
-      };
+      const artist = parts[0] || 'Unknown Artist';
+      const title = parts[1] || 'Unknown Title';
+      return { artist, title };
     }
     
     // Fallback if format is unexpected

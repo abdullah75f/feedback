@@ -58,6 +58,14 @@ export const validateFinancialData = (data: Partial<FinancialData>): boolean => 
     return false;
   }
   
+  if (data.additionalIncome !== undefined && data.additionalIncome < 0) {
+    return false;
+  }
+  
+  if (!data.showType || !['SUPPORT', 'HEADLINE'].includes(data.showType)) {
+    return false;
+  }
+  
   return true;
 };
 
@@ -72,5 +80,8 @@ export const getCurrencyOptions = () => {
 // Default financial data
 export const getDefaultFinancialData = (): FinancialData => ({
   grossTicketSales: 0,
+  additionalIncome: 0,
+  totalIncomes: 0,
+  showType: 'HEADLINE',
   currency: 'USD' // Default to USD
 });
