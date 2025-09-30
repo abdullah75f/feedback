@@ -45,6 +45,9 @@ export interface VenueData {
 
 export interface FinancialData {
   grossTicketSales: number;
+  additionalIncome: number;
+  totalIncomes: number;
+  showType: 'SUPPORT' | 'HEADLINE';
   currency: 'EUR' | 'GBP' | 'USD' | 'AUD';
 }
 

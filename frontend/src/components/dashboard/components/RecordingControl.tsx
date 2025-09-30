@@ -472,25 +472,20 @@ export const RecordingControl = () => {
         {/* Song Detection Display - Show prominently when music is found */}
 
       <div className="text-center">
-        {/* Upload button for manual setlist */}
-        <div className="relative w-full max-w-2xl mx-auto mb-10">
-          <div className="absolute -bottom-4 right-1">
-
-
-              <label className="inline-block">
-                <input
-                  type="file"
-                  multiple
-                  accept="audio/*,.mp3,.wav,.aac,.flac"
-                  onChange={handleSetListUpload}
-                  className="hidden"
-                />
-                <span className="bg-black text-white px-6 py-3 rounded-lg text-sm font-medium cursor-pointer hover:bg-gray-800 transition-colors block text-center">
-                  Upload Pre-Recorded
-                </span>
-              </label>
-
-          </div>
+        {/* Upload button for manual setlist - Centered */}
+        <div className="flex justify-center mb-10">
+          <label className="inline-block">
+            <input
+              type="file"
+              multiple
+              accept="audio/*,.mp3,.wav,.aac,.flac"
+              onChange={handleSetListUpload}
+              className="hidden"
+            />
+            <span className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-lg text-sm font-medium cursor-pointer hover:from-blue-700 hover:to-blue-800 transition-all duration-200 block text-center shadow-md hover:shadow-lg">
+              Upload Pre-Recorded
+            </span>
+          </label>
         </div>
         </div>
 
