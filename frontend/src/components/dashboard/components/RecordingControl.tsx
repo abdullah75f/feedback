@@ -7,6 +7,7 @@ import { useBatteryDataMonitor } from '../../../hooks/useBatteryDataMonitor';
 // import { getLocationWithFallback } from '../../../services/ipGeolocationService';
 import { SongConfirmationModal } from './SongConfirmationModal';
 import { PostConfirmationWorkflow } from './PostConfirmationWorkflow';
+import { ManualSongSelectionModal } from './ManualSongSelectionModal';
 import { BatteryDataWarnings } from './BatteryDataWarnings';
 import { SecurityWarning } from './SecurityWarning';
 import { OfflineStatus } from './OfflineStatus';
@@ -97,6 +98,9 @@ export const RecordingControl = () => {
   // Post-confirmation workflow state
   const [showPostConfirmation, setShowPostConfirmation] = useState(false);
   const [confirmedSongs, setConfirmedSongs] = useState<DetectedSong[]>([]);
+  
+  // Manual song selection state
+  const [showManualSongSelection, setShowManualSongSelection] = useState(false);
   
 
   
@@ -472,8 +476,17 @@ export const RecordingControl = () => {
         {/* Song Detection Display - Show prominently when music is found */}
 
       <div className="text-center">
-        {/* Upload button for manual setlist - Centered */}
-        <div className="flex justify-center mb-10">
+        {/* Upload buttons - Centered */}
+        <div className="flex flex-col items-center gap-4 mb-10">
+          {/* Manual Upload Button */}
+          <button
+            onClick={() => setShowManualSongSelection(true)}
+            className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-8 py-3 rounded-lg text-sm font-medium cursor-pointer hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-md hover:shadow-lg"
+          >
+            📝 Manual Upload
+          </button>
+          
+          {/* Upload Pre-Recorded Button */}
           <label className="inline-block">
             <input
               type="file"
@@ -707,6 +720,32 @@ export const RecordingControl = () => {
         }}
       />
 
+      {/* Manual Song Selection Modal */}
+      <ManualSongSelectionModal
+        isVisible={showManualSongSelection}
+        onConfirm={(selectedSongs, otherSongs) => {
+          // Convert selected songs to DetectedSong format
+          const detectedSongs: DetectedSong[] = [
+            ...selectedSongs.map(song => ({
+              song: `${song.audd_artist_name || 'Unknown Artist'}/${song.title}`,
+              confidence: 100, // High confidence for manually selected songs
+              t1: 0, // Start time
+              t2: 0  // End time
+            })),
+            ...otherSongs.map((song) => ({
+              song: `${song.artist}/${song.title}`,
+              confidence: 100,
+              t1: 0, // Start time
+              t2: 0  // End time
+            }))
+          ];
+          
+          setConfirmedSongs(detectedSongs);
+          setShowManualSongSelection(false);
+          setShowPostConfirmation(true);
+        }}
+        onCancel={() => setShowManualSongSelection(false)}
+      />
 
         </div>
       </LongSetHandler>
