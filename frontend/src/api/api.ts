@@ -407,6 +407,18 @@ export async function getPerformanceByRecording(recordingId: string) {
   return { ok: response.ok, data: result };
 }
 
+export async function getUserSongs(page: number = 1, perPage: number = 100) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE_URL}/api/v1/songs/?page=${page}&per_page=${perPage}`, {
+    method: 'GET',
+    headers: { 
+      'Authorization': `Bearer ${token}` 
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
 
 export async function lookupVenue(lat: number, lng: number) {
   const token = localStorage.getItem('access_token');
