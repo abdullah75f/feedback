@@ -26,10 +26,16 @@ export const ManualSongSelectionModal = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load user's songs when modal opens
+  // Load user's songs when modal opens and reset state
   useEffect(() => {
     if (isVisible) {
       loadUserSongs();
+      // Reset all form state when modal opens
+      setSelectedSongs(new Set());
+      setOtherSongs([]);
+      setNewOtherSong({ title: '', artist: '' });
+      setShowAddOther(false);
+      setError(null);
     }
   }, [isVisible]);
 
