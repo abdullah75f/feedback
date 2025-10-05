@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import type { 
   VenueData, 
   FinancialData, 
@@ -9,7 +9,7 @@ import type {
 import { VenueConfirmationModal } from './VenueConfirmationModal';
 import { FinancialDataModal } from './FinancialDataModal';
 import { LPRSubmissionModal } from './LPRSubmissionModal';
-import { createPerformance } from '../../../api/api';
+import { createPerformance, createManualUploadSongs } from '../../../api/api';
 
 interface PostConfirmationWorkflowProps {
   isVisible: boolean;
@@ -17,6 +17,10 @@ interface PostConfirmationWorkflowProps {
   coordinates: { lat: number; lng: number } | null;
   onComplete: (submission: LPRSubmission) => void;
   onCancel: () => void;
+  manualUploadData?: {
+    selectedSongs: any[];
+    otherSongs: { title: string; artist: string }[];
+  };
 }
 
 export const PostConfirmationWorkflow = ({
@@ -24,12 +28,23 @@ export const PostConfirmationWorkflow = ({
   confirmedSongs,
   coordinates,
   onComplete,
-  onCancel
+  onCancel,
+  manualUploadData
 }: PostConfirmationWorkflowProps) => {
   const [currentStep, setCurrentStep] = useState<PostConfirmationStep>('venue');
   const [venue, setVenue] = useState<VenueData | null>(null);
   const [financial, setFinancial] = useState<FinancialData | null>(null);
   const [lprSubmission, setLprSubmission] = useState<boolean | null>(null);
+
+  // Reset state when modal becomes visible
+  React.useEffect(() => {
+    if (isVisible) {
+      setCurrentStep('venue');
+      setVenue(null);
+      setFinancial(null);
+      setLprSubmission(null);
+    }
+  }, [isVisible]);
 
   const handleVenueConfirm = (venueData: VenueData) => {
     setVenue(venueData);
@@ -76,7 +91,8 @@ export const PostConfirmationWorkflow = ({
           lpr_submission: {
             submit_lpr: submitLPR
           },
-          confirmed_songs: confirmedSongs.map(song => ({
+          // Only include confirmed_songs if this is NOT a manual upload
+          confirmed_songs: manualUploadData ? [] : confirmedSongs.map(song => ({
             detected_song_id: `detected_${Date.now()}_${Math.random()}`, // Generate temporary ID
             final_song_name: song.song.split('/')[1] || song.song,
             final_artist_name: song.song.split('/')[0] || 'Unknown Artist',
@@ -86,7 +102,43 @@ export const PostConfirmationWorkflow = ({
         
         const response = await createPerformance(performanceData);
         if (response.ok) {
-  
+          // Save manual upload songs if this is a manual upload
+          if (manualUploadData && (manualUploadData.selectedSongs.length > 0 || manualUploadData.otherSongs.length > 0)) {
+            try {
+              const manualUploadSongsData = [
+                // Songs selected from user's library
+                ...manualUploadData.selectedSongs.map(song => ({
+                  upload_type: 'SELECTED_FROM_LIBRARY',
+                  original_song_id: song.id,
+                  final_song_name: song.title,
+                  final_artist_name: song.audd_artist_name || 'Unknown Artist',
+                  is_included: true
+                })),
+                // Manually entered songs
+                ...manualUploadData.otherSongs.map(song => ({
+                  upload_type: 'MANUALLY_ENTERED',
+                  manual_title: song.title,
+                  manual_artist_name: song.artist,
+                  final_song_name: song.title,
+                  final_artist_name: song.artist,
+                  is_included: true
+                }))
+              ];
+
+              const manualUploadResponse = await createManualUploadSongs({
+                performance_id: response.data.id,
+                manual_upload_songs: manualUploadSongsData
+              });
+
+              if (manualUploadResponse.ok) {
+                console.log('✅ Manual upload songs saved successfully');
+              } else {
+                console.error('❌ Failed to save manual upload songs:', manualUploadResponse.data);
+              }
+            } catch (error) {
+              console.error('❌ Error saving manual upload songs:', error);
+            }
+          }
         } else {
           console.error('❌ Failed to create performance:', response.data);
         }

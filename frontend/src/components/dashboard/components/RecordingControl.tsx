@@ -101,6 +101,10 @@ export const RecordingControl = () => {
   
   // Manual song selection state
   const [showManualSongSelection, setShowManualSongSelection] = useState(false);
+  const [manualUploadData, setManualUploadData] = useState<{
+    selectedSongs: any[];
+    otherSongs: { title: string; artist: string }[];
+  } | undefined>(undefined);
   
 
   
@@ -207,9 +211,24 @@ export const RecordingControl = () => {
     setShowSongConfirmation(true);
     
     try {
-      // Simulate song detection API call
-      const songs = await getDetectedSongs();
-      setDetectedSongs(songs);
+      // Use the latest live detection result instead of calling getDetectedSongs
+      if (latestSongDetection && latestSongDetection.detected_song) {
+        // Convert live detection result to the format expected by SongConfirmationModal
+        // Convert recordingTime string to seconds
+        const recordingTimeSeconds = parseFloat(recordingTime) || 0;
+        
+        const liveDetectedSong = {
+          confidence: latestSongDetection.confidence_score || 0.5,
+          song: `${latestSongDetection.matched_song_artist || 'Unknown Artist'}/${latestSongDetection.matched_song_title}`,
+          t1: 0, // Start time for live detection
+          t2: recordingTimeSeconds // End time based on recording duration
+        };
+        setDetectedSongs([liveDetectedSong]);
+      } else {
+        // Fallback to getDetectedSongs if no live detection result
+        const songs = await getDetectedSongs();
+        setDetectedSongs(songs);
+      }
     } catch (error) {
       console.error('Error detecting songs:', error);
       setDetectedSongs([]);
@@ -293,11 +312,13 @@ export const RecordingControl = () => {
     // TODO: Send submission to backend
     setShowPostConfirmation(false);
     setConfirmedSongs([]);
+    setManualUploadData(undefined);
   };
 
   const handlePostConfirmationCancel = () => {
     setShowPostConfirmation(false);
     setConfirmedSongs([]);
+    setManualUploadData(undefined);
   };
   const [location, setLocation] = useState<string>('Tap mic to allow location');
   
@@ -682,6 +703,7 @@ export const RecordingControl = () => {
         coordinates={locationData ? { lat: locationData.latitude, lng: locationData.longitude } : null}
         onComplete={handlePostConfirmationComplete}
         onCancel={handlePostConfirmationCancel}
+        manualUploadData={manualUploadData}
       />
 
       {/* Performance Warning Modal */}
@@ -724,6 +746,12 @@ export const RecordingControl = () => {
       <ManualSongSelectionModal
         isVisible={showManualSongSelection}
         onConfirm={(selectedSongs, otherSongs) => {
+          // Store manual upload data for later use
+          setManualUploadData({
+            selectedSongs,
+            otherSongs
+          });
+          
           // Convert selected songs to DetectedSong format
           const detectedSongs: DetectedSong[] = [
             ...selectedSongs.map(song => ({

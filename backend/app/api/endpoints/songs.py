@@ -1240,19 +1240,21 @@ async def update_song_metadata_endpoint(
                         await session.commit()
                         logger.info(f"Song {song.id} flagged for review with AudD metadata populated")
                     else:
-                        logger.info(f"Song {song.id} verification failed, keeping as pending")
+                        logger.info(f"Song {song.id} verification failed, setting status to PENDING")
                         verification_notes = f"❌ Verification failed via AudD API: Could not recognize song. Profile artist: {user.username}"
                         
                         statement = (
                             update(Song)
                             .where(Song.id == song.id, Song.user_id == current_user.id)
                             .values(
+                                status=SongStatus.PENDING,
                                 verification_notes=verification_notes,
                                 updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
                             )
                         )
                         await session.exec(statement)
                         await session.commit()
+                        logger.info(f"Song {song.id} status updated to PENDING after verification failure")
                     
                     logger.info(f"Verification completed for song {song_id} after metadata update")
                         
@@ -1914,9 +1916,9 @@ async def post_chunk(
                 if confidence > v_id_service.confidence_min:
                     response_data = dict(
                         detected_song = True,
-                        matched_song_title=song.title,
+                        matched_song_title=song.audd_title or song.title or "Unknown Title",
                         processing_time = time.time()-tic,
-                        matched_song_artist="", ## TODO: Update this
+                        matched_song_artist=song.audd_artist_name or "",
                         confidence_score=confidence
                     )
                 logger.info(f"Song detected: {song}, confidence {confidence:.2f}")

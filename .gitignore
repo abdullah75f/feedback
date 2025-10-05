@@ -133,3 +133,7 @@ coverage.xml
 prisma/migrations/ 
 # Patch files
 *.patch
+
+# Vite temporary files
+vite.config.ts.timestamp-*
+*.timestamp-*.mjs

@@ -34,11 +34,27 @@ export const useFileUpload = () => {
     e.preventDefault();
     setIsDragOver(false);
     const files = Array.from(e.dataTransfer.files);
+    // Clear any previous errors when new files are dropped
+    setUserError(null);
+    // Clear upload session to reset state
+    setUploadSession({
+      files: [],
+      totalProgress: 0,
+      isUploading: false
+    });
     handleFiles(files);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
+    // Clear any previous errors when new files are selected
+    setUserError(null);
+    // Clear upload session to reset state
+    setUploadSession({
+      files: [],
+      totalProgress: 0,
+      isUploading: false
+    });
     handleFiles(files);
   };
 
@@ -165,6 +181,8 @@ export const useFileUpload = () => {
         let errorMessage = response.data?.detail || 'Upload failed';
         if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
           errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        } else if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
         }
         
         setUploadSession(prev => ({
@@ -218,7 +236,11 @@ export const useFileUpload = () => {
         }
         // For batch, do NOT clear session or reload; let the batch upload loop continue
       } else {
-        alert('Failed to update song metadata.');
+        let errorMessage = response.data?.detail || 'Failed to update song metadata.';
+        if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
+        }
+        setUserError(errorMessage);
       }
     } catch (error) {
       console.error('Error updating song metadata:', error);
@@ -281,6 +303,8 @@ export const useFileUpload = () => {
         let errorMessage = response.data?.detail || 'Upload failed';
         if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
           errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        } else if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
         }
         
         // Update file state to error
@@ -351,6 +375,8 @@ export const useFileUpload = () => {
         let errorMessage = response.data?.detail || 'Upload failed';
         if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
           errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        } else if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
         }
         
         setUploadSession(prev => ({
@@ -444,5 +470,6 @@ export const useFileUpload = () => {
     uploadedSongId,
     handleCancel,
     userError,
+    setUserError,
   };
 }; 

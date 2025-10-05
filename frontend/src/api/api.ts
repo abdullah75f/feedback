@@ -489,3 +489,31 @@ export const getPerformanceDetail = async (performanceId: string): Promise<Perfo
   
   return response.json();
 };
+
+// Manual Upload API functions
+export async function createManualUploadSongs(manualUploadData: any) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/manual-upload/`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(manualUploadData),
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getManualUploadSongs(performanceId: string) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/manual-upload/performance/${performanceId}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+

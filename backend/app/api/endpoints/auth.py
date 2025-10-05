@@ -63,23 +63,23 @@ async def login(
     
     # Try to authenticate with each user
     authenticated_user = None
+    # Check if ANY user is locked BEFORE attempting authentication
+    if active_users:
+        for user in active_users:
+            if is_account_locked(user.failed_login_attempts, user.last_failed_login, user.account_locked_until):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Account temporarily locked due to too many failed attempts. Please try again later."
+                )
+
     for user in active_users:
         if await authenticate_user_by_id(session, user.id, user_credentials.password):
             authenticated_user = user
-            # Reset failed login attempts for ALL users as soon as password is correct
-            await reset_failed_login_attempts_for_all_users(session, user_credentials.email)
             break
     
     if not authenticated_user:
         # Update failed login attempts for ALL users with this email
         updated_users = await update_failed_login_attempts_for_all_users(session, user_credentials.email)
-
-        # Check if any user is locked (use the first one for lockout check)
-        if updated_users and is_account_locked(updated_users[0].failed_login_attempts, updated_users[0].last_failed_login, updated_users[0].account_locked_until):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Account temporarily locked due to too many failed attempts. Please try again later."
-            )
         
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -135,6 +135,14 @@ async def login_with_account_selection(
                 detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
             )
     
+    # Check if ANY user is locked BEFORE attempting authentication
+    for user in active_users:
+        if is_account_locked(user.failed_login_attempts, user.last_failed_login, user.account_locked_until):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account temporarily locked due to too many failed attempts. Please try again later."
+            )
+
     # Try to authenticate with each user
     authenticated_users = []
     password_verified = False
@@ -145,7 +153,9 @@ async def login_with_account_selection(
     
     # If password is correct, reset failed login attempts for ALL users
     if password_verified:
-        await reset_failed_login_attempts_for_all_users(session, user_credentials.email)
+        # Only reset if lockout has expired for all users
+        for user in authenticated_users:
+            await check_and_reset_expired_lockout(session, user)
     
     if not authenticated_users:
         # Update failed login attempts for ALL users with this email
@@ -228,6 +238,13 @@ async def login_with_specific_account(
             detail="This account has been permanently deleted and cannot be restored. Please create a new account if needed."
         )
     
+    # Check if user is locked BEFORE attempting authentication
+    if is_account_locked(user.failed_login_attempts, user.last_failed_login, user.account_locked_until):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account temporarily locked due to too many failed attempts. Please try again later."
+        )
+    
     # Authenticate user
     authenticated_user = await authenticate_user_by_id(session, account_request.user_id, account_request.password)
     if not authenticated_user:
@@ -246,7 +263,8 @@ async def login_with_specific_account(
             detail="Invalid password"
         )
     
-    await reset_failed_login_attempts(session, authenticated_user)
+    # Only reset if lockout has expired
+    await check_and_reset_expired_lockout(session, authenticated_user)
     
     # Create access token
     access_token = create_access_token(
