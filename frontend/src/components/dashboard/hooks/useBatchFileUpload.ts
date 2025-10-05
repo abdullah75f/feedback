@@ -17,6 +17,10 @@ export function useBatchFileUpload() {
   const handleBatchFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const filesArr = Array.from(e.target.files);
+    // Clear any previous errors when new files are selected
+    setUserError(null);
+    // Clear upload session to reset state
+    setUploadSession({ files: [], totalProgress: 0, isUploading: false });
     // Filter for audio files
     const audioFiles = filesArr.filter(file =>
       file.type.startsWith('audio/') ||
@@ -99,6 +103,8 @@ export function useBatchFileUpload() {
         let errorMessage = response.data?.detail || 'Upload failed';
         if (errorMessage.includes('Audio not long enough for any feature embedding windows')) {
           errorMessage = 'Song is too short! Please upload songs that are at least 20 seconds long for proper audio processing.';
+        } else if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
         }
         
         setUploadSession(prev => ({
@@ -169,7 +175,11 @@ export function useBatchFileUpload() {
           metadataCompletionResolver.current = null;
         }
       } else {
-        alert('Failed to update song metadata.');
+        let errorMessage = response.data?.detail || 'Failed to update song metadata.';
+        if (errorMessage.includes('ISRC already exists for this user')) {
+          errorMessage = 'This song has already been uploaded! The ISRC code matches an existing song in your library.';
+        }
+        setUserError(errorMessage);
       }
     } catch (error) {
       alert('Error updating song metadata.');
@@ -187,5 +197,6 @@ export function useBatchFileUpload() {
     cancelBatchUpload,
     cancelCurrentFile,
     userError,
+    setUserError,
   };
 } 

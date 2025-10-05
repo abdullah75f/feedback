@@ -49,3 +49,4 @@ class Performance(SQLModel, table=True):
     # Relationships
     user: "User" = Relationship(back_populates="performances")
     confirmed_songs: List["ConfirmedSong"] = Relationship(back_populates="performance")
+    manual_upload_songs: List["ManualUploadSong"] = Relationship(back_populates="performance")

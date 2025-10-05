@@ -52,6 +52,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
     handleMetadataSubmitImmediate,
     handleCancel,
     userError,
+    setUserError,
   } = useFileUpload();
 
   // Batch upload logic
@@ -83,6 +84,8 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
           auddArtist={uploadSession.auddResults?.artist}
           auddIsrc={uploadSession.auddResults?.isrc}
           isCommercialRelease={uploadSession.auddResults?.isCommercialRelease || false}
+          error={userError || undefined}
+          onClearError={() => setUserError(null)}
         />
       </div>
     );
@@ -113,6 +116,8 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onSongUploaded }) 
           auddArtist={batchUpload.uploadSession.auddResults?.artist}
           auddIsrc={batchUpload.uploadSession.auddResults?.isrc}
           isCommercialRelease={batchUpload.uploadSession.auddResults?.isCommercialRelease}
+          error={batchUpload.userError || undefined}
+          onClearError={() => batchUpload.setUserError(null)}
         />
       </div>
     );

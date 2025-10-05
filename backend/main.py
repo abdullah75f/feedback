@@ -9,7 +9,8 @@ logger = logging.getLogger(__name__)
 from app.models.user import User
 from app.models.song import Song
 from app.models.performance import Performance
-from app.models.confirmed_song import ConfirmedSong  
+from app.models.confirmed_song import ConfirmedSong
+from app.models.manual_upload_song import ManualUploadSong  
 
 from app.api.api import api_router
 
