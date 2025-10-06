@@ -329,13 +329,14 @@ class VersionIDUser:
                 for i in range(len(bd_idxs)-1):
                     [i1, i2] = bd_idxs[i:i+2]
                     label = mode(nearest[i1:i2])[0]
-                    title = self.songs[label].title
-                    ## TODO: Use audd info
+                    # Use AudD data if available, fallback to title
+                    audd_title = self.songs[label].audd_title or self.songs[label].title or "Unknown Title"
+                    audd_artist = self.songs[label].audd_artist_name or "Unknown Artist"
                     song = dict(
                         confidence=np.random.rand(),
                         t1=i1*hop,
                         t2=i2*hop,
-                        song=f"Artist/{title}"
+                        song=f"{audd_artist}/{audd_title}"
                     )
                     if song["confidence"] < self.v_id_service.confidence_min:
                         song["song"] = "***/***"
