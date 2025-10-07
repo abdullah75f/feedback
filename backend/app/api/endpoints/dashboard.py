@@ -78,7 +78,7 @@ async def get_dashboard_stats(
             breakdown = await royalty_service.calculate_performance_royalty(
                 gross_ticket_sales=performance.gross_ticket_sales or 0.0,
                 additional_income=performance.additional_income or 0.0,
-                country=performance.country or "United Kingdom",
+                country=performance.country or "Unknown",
                 songs_count=performance.number_of_works or 1
             )
             

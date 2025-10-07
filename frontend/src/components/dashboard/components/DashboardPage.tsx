@@ -1,109 +1,425 @@
-import React, { useState, useEffect } from 'react';
-import DashboardSummary from './DashboardSummary';
-import PerformanceHistoryTable from './PerformanceHistoryTable';
+import { useState, useEffect } from 'react';
+import { getDashboardStats, getAvailableTerritories } from '../../../api/api';
 import BottomNavigation from './BottomNavigation';
-import type { DashboardSummary as DashboardSummaryType, PerformanceHistoryItem } from '../types';
-import { getDashboardSummary, getPerformanceHistory } from '../../../api/api';
+import UserMenu from '../../common/UserMenu';
 
-const DashboardPage: React.FC = () => {
-  const [summary, setSummary] = useState<DashboardSummaryType | null>(null);
-  const [performances, setPerformances] = useState<PerformanceHistoryItem[]>([]);
-  const [isLoadingSummary, setIsLoadingSummary] = useState(true);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+interface DashboardStats {
+  total_shows: number;
+  total_shows_period: string;
+  cumulative_royalties: number;
+  cumulative_currency: string;
+  top_earner_work: string | null;
+  top_earner_amount: number | null;
+}
 
+interface MonthlyRoyalty {
+  month: string;
+  year: number;
+  amount: number;
+}
+
+interface TerritoryRoyalty {
+  territory: string;
+  amount: number;
+  percentage: number;
+  shows_count: number;
+}
+
+interface SongRoyalty {
+  song_title: string;
+  artist: string;
+  amount: number;
+  performances_count: number;
+}
+
+interface DashboardData {
+  stats: DashboardStats;
+  monthly_royalties: MonthlyRoyalty[];
+  royalties_by_territory: TerritoryRoyalty[];
+  royalties_by_song: SongRoyalty[];
+}
+
+export const DashboardPage = () => {
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [selectedTerritory, setSelectedTerritory] = useState('All Territories');
+  const [territories, setTerritories] = useState<string[]>(['All Territories']);
+  const [activeView, setActiveView] = useState<'territory' | 'songs'>('territory');
+  const [userInfo, setUserInfo] = useState<{ fullName: string; ipi: string; userId: string }>({ 
+    fullName: '', 
+    ipi: '', 
+    userId: '' 
+  });
+
+  // Load user info from token
   useEffect(() => {
-    loadDashboardData();
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        setUserInfo({
+          fullName: payload.full_name || 'User',
+          ipi: payload.ipi_number || 'N/A',
+          userId: payload.user_id || ''
+        });
+      } catch (error) {
+        console.error('Error loading user info:', error);
+      }
+    }
   }, []);
 
+  // Load territories
+  useEffect(() => {
+    const loadTerritories = async () => {
+      try {
+        const response = await getAvailableTerritories();
+        if (response.ok) {
+          setTerritories(response.data);
+        }
+      } catch (error) {
+        console.error('Error loading territories:', error);
+      }
+    };
+    loadTerritories();
+  }, []);
+
+  // Load dashboard data
   const loadDashboardData = async () => {
     try {
-      setError(null);
-      setIsLoadingSummary(true);
-      setIsLoadingHistory(true);
-      
-      // Load summary and history in parallel, but handle each independently
-      const summaryPromise = getDashboardSummary().catch(err => {
-        console.error('Failed to load dashboard summary:', err);
-        return null; // Return null instead of throwing
-      });
-      
-      const historyPromise = getPerformanceHistory().catch(err => {
-        console.error('Failed to load performance history:', err);
-        return []; // Return empty array instead of throwing
-      });
-      
-      const [summaryData, historyData] = await Promise.all([summaryPromise, historyPromise]);
-      
-      setSummary(summaryData);
-      setPerformances(historyData || []);
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
-      setError('Failed to load dashboard data. Please try again.');
+      setLoading(true);
+      const response = await getDashboardStats(startDate, endDate, selectedTerritory);
+      if (response.ok) {
+        setDashboardData(response.data);
+      } else {
+        console.error('Failed to load dashboard data');
+      }
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
     } finally {
-      setIsLoadingSummary(false);
-      setIsLoadingHistory(false);
+      setLoading(false);
     }
   };
 
-  const handleRefresh = () => {
+  useEffect(() => {
     loadDashboardData();
-  };
+  }, [startDate, endDate, selectedTerritory]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
+  if (!dashboardData) {
+    return (
+      <div className="p-8 text-center">
+        <p className="text-gray-500">No data available</p>
+      </div>
+    );
+  }
+
+  const { stats, monthly_royalties, royalties_by_territory, royalties_by_song } = dashboardData;
+
+  // Calculate max value for chart scaling
+  const maxMonthlyRoyalty = Math.max(...monthly_royalties.map(m => m.amount), 0);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6 pb-20">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-              <p className="mt-2 text-gray-600">
-                Track your performances, royalties, and performance history
-              </p>
-            </div>
-            <button
-              onClick={handleRefresh}
-              disabled={isLoadingSummary || isLoadingHistory}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
-            >
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    <div className="min-h-screen bg-gray-50 pb-20">
+      {/* Header - Mobile First */}
+      <div className="bg-white border-b border-gray-200 px-4 py-3 md:px-6 md:py-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-2 md:gap-3">
+            <div className="w-8 h-8 md:w-10 md:h-10 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
+              <svg className="w-5 h-5 md:w-6 md:h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M18 3a1 1 0 00-1.196-.98l-10 2A1 1 0 006 5v9.114A4.369 4.369 0 005 14c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V7.82l8-1.6v5.894A4.37 4.37 0 0015 12c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V3z"/>
               </svg>
-              Refresh
-            </button>
+            </div>
+            <div>
+              <h1 className="text-xl md:text-2xl font-bold text-gray-900">Dashboard</h1>
+              <p className="text-xs md:text-sm text-gray-500 hidden sm:block">Overview of your music performance and earnings</p>
+            </div>
+          </div>
+          
+          {/* User Info and Menu */}
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col md:text-right">
+              <p className="text-sm md:text-lg font-semibold text-gray-900">{userInfo.fullName}</p>
+              <p className="text-xs md:text-sm text-gray-500">IPI: {userInfo.ipi}</p>
+            </div>
+            
+            {/* User Menu */}
+            <UserMenu 
+              currentUserId={userInfo.userId}
+              userFullName={userInfo.fullName}
+              className="ml-3"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Filters - Mobile First */}
+      <div className="bg-white border-b border-gray-200 px-4 py-3 md:px-6 md:py-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          {/* Date Filters */}
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <span className="text-xs md:text-sm font-medium text-gray-700">Period:</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="flex-1 md:flex-none px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 rounded-md text-xs md:text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                placeholder="Start"
+              />
+              <span className="text-xs md:text-sm text-gray-500">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="flex-1 md:flex-none px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 rounded-md text-xs md:text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                placeholder="Finish"
+              />
+            </div>
+          </div>
+          {/* Territory Filter */}
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <span className="text-xs md:text-sm font-medium text-gray-700">Territory:</span>
+            <select
+              value={selectedTerritory}
+              onChange={(e) => setSelectedTerritory(e.target.value)}
+              className="w-full md:w-auto px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 rounded-md text-xs md:text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              {territories.map((territory) => (
+                <option key={territory} value={territory}>
+                  {territory}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats Cards - Mobile First */}
+      <div className="px-4 py-4 md:px-6 md:py-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6 mb-4 md:mb-6">
+          {/* Total Shows Card */}
+          <div className="bg-white rounded-lg p-4 md:p-6 border-l-4 border-blue-600 shadow-sm">
+            <div className="flex items-center gap-2 md:gap-3 mb-2">
+              <svg className="w-6 h-6 md:w-8 md:h-8 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span className="text-sm md:text-base text-gray-600 font-medium">Total Shows</span>
+            </div>
+            <p className="text-3xl md:text-4xl font-bold text-blue-600 mb-1">{stats.total_shows}</p>
+            <p className="text-xs md:text-sm text-gray-500">{stats.total_shows_period}</p>
+          </div>
+
+          {/* Cumulative Royalties Card */}
+          <div className="bg-white rounded-lg p-4 md:p-6 border-l-4 border-green-600 shadow-sm">
+            <div className="flex items-center gap-2 md:gap-3 mb-2">
+              <svg className="w-6 h-6 md:w-8 md:h-8 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span className="text-sm md:text-base text-gray-600 font-medium">Cumulative Royalties</span>
+            </div>
+            <div className="flex items-baseline gap-1 md:gap-2">
+              <span className="text-xl md:text-2xl font-semibold text-green-600">£</span>
+              <p className="text-3xl md:text-4xl font-bold text-green-600">{stats.cumulative_royalties.toLocaleString()}</p>
+            </div>
+            <p className="text-xs md:text-sm text-gray-500">Total earned</p>
+          </div>
+
+          {/* Top Earner Card */}
+          <div className="bg-white rounded-lg p-4 md:p-6 border-l-4 border-purple-600 shadow-sm">
+            <div className="flex items-center gap-2 md:gap-3 mb-2">
+              <svg className="w-6 h-6 md:w-8 md:h-8 text-purple-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+              </svg>
+              <span className="text-sm md:text-base text-gray-600 font-medium">Top Earner</span>
+            </div>
+            <p className="text-xl md:text-2xl font-bold text-purple-600 mb-1 truncate">
+              {stats.top_earner_work || 'N/A'}
+            </p>
+            <p className="text-xs md:text-sm text-gray-500">
+              £{stats.top_earner_amount?.toLocaleString() || '0'} earned
+            </p>
           </div>
         </div>
 
-        {/* Error Banner */}
-        {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                </svg>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-6">
+          {/* Royalties Generated Chart - Mobile Optimized */}
+          <div className="lg:col-span-2 bg-white rounded-lg p-4 md:p-6 shadow-sm">
+            <div className="flex items-center gap-2 mb-4 md:mb-6">
+              <svg className="w-5 h-5 md:w-6 md:h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+              </svg>
+              <h3 className="text-base md:text-lg font-semibold text-gray-900">Royalties Generated</h3>
+            </div>
+            
+            {/* Chart - Mobile: show last 6, Desktop: show last 8 */}
+            {monthly_royalties.length > 0 && maxMonthlyRoyalty > 0 ? (
+              <div className="h-48 md:h-64 flex items-end justify-between gap-1 md:gap-2 overflow-x-auto">
+                {monthly_royalties.slice(-6).map((data, index) => {
+                  const height = maxMonthlyRoyalty > 0 ? (data.amount / maxMonthlyRoyalty) * 100 : 0;
+                  return (
+                    <div key={index} className="flex-1 flex flex-col items-center min-w-[40px] md:min-w-0">
+                      <div className="w-full flex items-end justify-center mb-1 md:mb-2" style={{ height: '160px' }}>
+                        <div
+                          className="w-full bg-blue-500 rounded-t hover:bg-blue-600 transition-colors relative group"
+                          style={{ height: `${height}%`, minHeight: data.amount > 0 ? '20px' : '0' }}
+                        >
+                          <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-1.5 md:px-2 py-0.5 md:py-1 rounded text-[10px] md:text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
+                            £{data.amount.toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] md:text-xs text-gray-600 mt-1">{data.month}</span>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="ml-3">
-                <h3 className="text-sm font-medium text-red-800">Error loading dashboard</h3>
-                <p className="mt-1 text-sm text-red-700">{error}</p>
+            ) : (
+              <div className="h-48 md:h-64 flex flex-col items-center justify-center text-center px-4">
+                <div className="w-16 h-16 md:w-20 md:h-20 bg-gray-100 rounded-full flex items-center justify-center mb-3 md:mb-4">
+                  <svg className="w-8 h-8 md:w-10 md:h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                </div>
+                <h4 className="text-sm md:text-base font-semibold text-gray-900 mb-1 md:mb-2">No royalty data yet</h4>
+                <p className="text-xs md:text-sm text-gray-500 max-w-xs">
+                  Upload your performances and track your shows to start seeing royalty analytics here.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Revenue by Territory/Songs - Mobile Optimized */}
+          <div className="bg-white rounded-lg p-4 md:p-6 shadow-sm">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-4 md:mb-6">
+              <h3 className="text-base md:text-lg font-semibold text-gray-900">
+                Revenue by {activeView === 'territory' ? 'Territory' : 'Songs'}
+              </h3>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setActiveView('territory')}
+                  className={`flex-1 md:flex-none px-3 py-1.5 md:py-1 text-xs font-medium rounded-full transition-colors ${
+                    activeView === 'territory'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Territory
+                </button>
+                <button
+                  onClick={() => setActiveView('songs')}
+                  className={`flex-1 md:flex-none px-3 py-1.5 md:py-1 text-xs font-medium rounded-full transition-colors ${
+                    activeView === 'songs'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Songs
+                </button>
               </div>
             </div>
+
+            {activeView === 'territory' ? (
+              royalties_by_territory.length > 0 ? (
+                <div className="space-y-3 md:space-y-4">
+                  {/* Donut Chart - Mobile Optimized */}
+                  <div className="flex justify-center mb-3 md:mb-4">
+                    <div className="relative w-32 h-32 md:w-40 md:h-40">
+                      <svg viewBox="0 0 100 100" className="transform -rotate-90">
+                        {royalties_by_territory.slice(0, 3).map((territory, index) => {
+                          const colors = ['#8B5CF6', '#06B6D4', '#10B981'];
+                          const startAngle = royalties_by_territory.slice(0, index).reduce((acc, t) => acc + (t.percentage * 3.6), 0);
+                          const angle = territory.percentage * 3.6;
+                          return (
+                            <circle
+                              key={index}
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              fill="none"
+                              stroke={colors[index]}
+                              strokeWidth="20"
+                              strokeDasharray={`${angle} ${360 - angle}`}
+                              strokeDashoffset={-startAngle}
+                            />
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  </div>
+                  {royalties_by_territory.slice(0, 5).map((territory, index) => {
+                    const colors = ['bg-purple-500', 'bg-cyan-500', 'bg-green-500', 'bg-yellow-500', 'bg-red-500'];
+                    return (
+                      <div key={index} className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <div className={`w-2.5 h-2.5 md:w-3 md:h-3 rounded-full ${colors[index]} flex-shrink-0`}></div>
+                          <span className="text-xs md:text-sm text-gray-700 truncate">{territory.territory}</span>
+                        </div>
+                        <span className="text-xs md:text-sm font-semibold text-gray-900 flex-shrink-0">
+                          £{territory.amount.toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center text-center py-8 md:py-12 px-4">
+                  <div className="w-12 h-12 md:w-16 md:h-16 bg-gray-100 rounded-full flex items-center justify-center mb-3">
+                    <svg className="w-6 h-6 md:w-8 md:h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                  <h4 className="text-sm md:text-base font-semibold text-gray-900 mb-1">No territory data</h4>
+                  <p className="text-xs md:text-sm text-gray-500">
+                    Start performing to see revenue by territory
+                  </p>
+                </div>
+              )
+            ) : (
+              royalties_by_song.length > 0 ? (
+                <div className="space-y-2 md:space-y-3">
+                  {royalties_by_song.slice(0, 6).map((song, index) => (
+                    <div key={index} className="border-b border-gray-100 pb-2 last:border-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs md:text-sm font-medium text-gray-900 truncate">{song.song_title}</p>
+                          <p className="text-[10px] md:text-xs text-gray-500 truncate">{song.artist}</p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-xs md:text-sm font-semibold text-gray-900">£{song.amount.toFixed(2)}</p>
+                          <p className="text-[10px] md:text-xs text-gray-500">{song.performances_count} shows</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center text-center py-8 md:py-12 px-4">
+                  <div className="w-12 h-12 md:w-16 md:h-16 bg-gray-100 rounded-full flex items-center justify-center mb-3">
+                    <svg className="w-6 h-6 md:w-8 md:h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                    </svg>
+                  </div>
+                  <h4 className="text-sm md:text-base font-semibold text-gray-900 mb-1">No song data</h4>
+                  <p className="text-xs md:text-sm text-gray-500">
+                    Upload and perform songs to see your top earners
+                  </p>
+                </div>
+              )
+            )}
           </div>
-        )}
-
-        {/* Summary Stats */}
-        <DashboardSummary 
-          summary={summary} 
-          isLoading={isLoadingSummary} 
-        />
-
-        {/* Performance History */}
-        <PerformanceHistoryTable 
-          performances={performances} 
-          isLoading={isLoadingHistory} 
-        />
+        </div>
       </div>
+      
+      {/* Bottom Navigation */}
       <BottomNavigation />
     </div>
   );
