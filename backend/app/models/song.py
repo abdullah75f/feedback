@@ -28,6 +28,7 @@ class Song(SQLModel, table=True):
     duration: Optional[float] = Field(default=None)  # Duration in seconds
     isrc: Optional[str] = Field(max_length=15, default=None)  # ISRC code
     iswc: Optional[str] = Field(max_length=15, default=None)  # ISWC code (future)
+    songwriter_share: Optional[float] = Field(default=None)  # Songwriter's share percentage (0-100)
     
     # Commercial Release Information
     commercial_release: CommercialReleaseStatus = Field(default=CommercialReleaseStatus.NO)

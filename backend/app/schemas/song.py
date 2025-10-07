@@ -26,6 +26,7 @@ class SongMetadataUpdate(BaseModel):
     title: Optional[str] = Field(None, max_length=255)
     isrc: Optional[str] = Field(None, max_length=15)  # Allow for hyphens in ISRC format
     commercial_release: Optional[CommercialReleaseStatus] = None
+    songwriter_share: Optional[float] = Field(None, ge=0, le=100)  # Percentage between 0-100
 
     @validator('title')
     def validate_title(cls, v):
@@ -83,6 +84,7 @@ class SongResponse(BaseModel):
     audd_title: Optional[str]
     audd_duration: Optional[float]
     audd_isrc: Optional[str]
+    songwriter_share: Optional[float]
     verification_notes: Optional[str]
     created_at: datetime
     updated_at: datetime
