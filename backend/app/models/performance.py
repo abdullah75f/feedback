@@ -28,6 +28,11 @@ class Performance(SQLModel, table=True):
     venue_address: str = Field(max_length=500)
     venue_lat: Optional[float] = Field(default=None)
     venue_lng: Optional[float] = Field(default=None)
+    country: Optional[str] = Field(max_length=100, default=None)  # Derived from GPS coordinates
+    
+    # Performance Details
+    performance_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    number_of_works: Optional[int] = Field(default=None)  # Number of songs performed
     
     # Financial Information
     gross_ticket_sales: float = Field()
