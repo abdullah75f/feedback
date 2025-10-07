@@ -102,4 +102,12 @@ export interface PerformanceDetail {
   gross_ticket_sales: number;
   currency: string;
   songs: SongDetail[];
+}
+
+export interface SetHistory {
+  id: string;
+  date: string;
+  duration: number | string;
+  songs: number | string;
+  location: string;
 } 
