@@ -169,6 +169,15 @@ export default function Dashboard() {
                 Switch Accounts
               </button>
               <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  navigate('/dashboard/privacy');
+                }}
+                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+              >
+                Privacy Notice
+              </button>
+              <button
                 onClick={handleLogout}
                 className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
               >
