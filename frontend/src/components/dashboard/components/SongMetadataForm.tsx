@@ -107,6 +107,9 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isVerifying, setIsVerifying] = useState(false);
   const [isUnreleased, setIsUnreleased] = useState(!isCommercialRelease);
+  
+  // Check if AudD found both title and ISRC - if so, fields should be read-only
+  const hasAuddData = !!(auddTitle && auddIsrc);
 
   // Update commercial release status when user toggles unreleased/released
   const handleUnreleasedToggle = (unreleased: boolean) => {
@@ -116,6 +119,11 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
+
+    // If AudD data is present, validation is not needed (fields are read-only)
+    if (hasAuddData) {
+      return true;
+    }
 
     if (!title.trim()) {
       newErrors.title = 'Title is required';
@@ -145,9 +153,13 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
       }
       
       try {
+        // Use AudD data if available, otherwise use user input
+        const finalTitle = hasAuddData ? auddTitle! : title.trim();
+        const finalIsrc = hasAuddData ? auddIsrc : isrc.trim();
+        
         await onSubmit({
-          title: title.trim(),
-          isrc: isrc.trim() || undefined,
+          title: finalTitle,
+          isrc: finalIsrc || undefined,
           commercial_release: commercialRelease
         }, () => setIsrc(''));
       } finally {
@@ -286,13 +298,14 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
             <input
               type="text"
               id="title"
-              value={title}
+              value={hasAuddData ? auddTitle : title}
               onChange={handleTitleChange}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 errors.title ? 'border-red-500' : 'border-gray-300'
-              }`}
+              } ${hasAuddData ? 'bg-gray-50 cursor-not-allowed' : ''}`}
               placeholder="Enter song title"
-              disabled={isLoading || isVerifying}
+              disabled={isLoading || isVerifying || hasAuddData}
+              readOnly={hasAuddData}
             />
             {errors.title && (
               <p className="mt-1 text-sm text-red-600">{errors.title}</p>
@@ -307,14 +320,15 @@ export const SongMetadataForm: React.FC<SongMetadataFormProps> = ({
             <input
               type="text"
               id="isrc"
-              value={isrc}
+              value={hasAuddData ? auddIsrc : isrc}
               onChange={handleISRCChange}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 errors.isrc ? 'border-red-500' : 'border-gray-300'
-              }`}
+              } ${hasAuddData ? 'bg-gray-50 cursor-not-allowed' : ''}`}
               placeholder="CC-XXX-YY-NNNNN"
               maxLength={15}
-              disabled={isLoading || isVerifying}
+              disabled={isLoading || isVerifying || hasAuddData}
+              readOnly={hasAuddData}
             />
             {errors.isrc && (
               <p className="mt-1 text-sm text-red-600">{errors.isrc}</p>
