@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 from ..models.performance import Performance
 from ..models.confirmed_song import ConfirmedSong
 from ..schemas.performance import PerformanceCreate
+from ..services.geocoding_service import geocoding_service
 
 class PerformanceCRUD:
     
@@ -20,6 +21,18 @@ class PerformanceCRUD:
         # Calculate total incomes
         total_incomes = performance_data.financial.gross_ticket_sales + performance_data.financial.additional_income
         
+        # Derive country from GPS coordinates
+        country = await geocoding_service.determine_country(
+            lat=performance_data.venue.lat,
+            lng=performance_data.venue.lng,
+            address=performance_data.venue.address
+        )
+        logger.info(f"📍 Determined country for performance: {country}")
+        
+        # Count number of works (songs) from confirmed_songs
+        number_of_works = len(performance_data.confirmed_songs) if performance_data.confirmed_songs else 0
+        logger.info(f"🎵 Number of works in performance: {number_of_works}")
+        
         # Create performance record
         performance = Performance(
             user_id=user_id,
@@ -28,6 +41,9 @@ class PerformanceCRUD:
             venue_address=performance_data.venue.address,
             venue_lat=performance_data.venue.lat,
             venue_lng=performance_data.venue.lng,
+            country=country,
+            performance_date=datetime.now(timezone.utc).replace(tzinfo=None),
+            number_of_works=number_of_works if number_of_works > 0 else None,
             gross_ticket_sales=performance_data.financial.gross_ticket_sales,
             additional_income=performance_data.financial.additional_income,
             total_incomes=total_incomes,
