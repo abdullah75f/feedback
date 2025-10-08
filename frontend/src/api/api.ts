@@ -517,3 +517,38 @@ export async function getManualUploadSongs(performanceId: string) {
   return { ok: response.ok, data: result };
 }
 
+// Dashboard Stats API
+export async function getDashboardStats(
+  startDate?: string,
+  endDate?: string,
+  territory?: string
+) {
+  const token = localStorage.getItem('access_token');
+  const params = new URLSearchParams();
+  if (startDate) params.append('start_date', startDate);
+  if (endDate) params.append('end_date', endDate);
+  if (territory && territory !== 'All Territories') params.append('territory', territory);
+  
+  const url = `${API_BASE_URL}/api/v1/dashboard/stats${params.toString() ? '?' + params.toString() : ''}`;
+  const response = await fetch(url, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+
+export async function getAvailableTerritories() {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/dashboard/territories`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const result = await response.json();
+  return { ok: response.ok, data: result };
+}
+

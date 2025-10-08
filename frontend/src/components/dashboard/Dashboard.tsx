@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import logo from '../../assets/Round Logo.png';
 
@@ -11,15 +11,7 @@ import { UploadSection } from './components/UploadSection';
 import { SongsList } from './components/SongsList';
 import { RecordingControl } from './components/RecordingControl';
 import BottomNavigation from './components/BottomNavigation';
-
-// Import icons
-import { UserIcon } from './icons/NavigationIcons';
-
-// Import API functions
-import { logoutUser } from '../../api/api';
-
-// Import components
-import AccountSwitching from '../authentication/AccountSwitching';
+import UserMenu from '../common/UserMenu';
 
 
 
@@ -28,12 +20,8 @@ export default function Dashboard() {
   const location = useLocation();
   const [activeTab, setActiveTab] = useState<TabType>('upload');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showAccountSwitching, setShowAccountSwitching] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string>('');
   const [currentUserFullName, setCurrentUserFullName] = useState<string>('');
-  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Sync tab with URL parameters
   useEffect(() => {
@@ -44,19 +32,6 @@ export default function Dashboard() {
     }
   }, [location.search]);
 
-  // Close user menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setShowUserMenu(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
 
   // Load current user info on component mount
   useEffect(() => {
@@ -100,46 +75,6 @@ export default function Dashboard() {
     setRefreshTrigger(prev => prev + 1);
   };
 
-  const handleLogout = async () => {
-    try {
-      await logoutUser();
-      navigate('/signin');
-    } catch (error) {
-      console.error('Logout error:', error);
-      // Still navigate to signin even if logout fails
-      navigate('/signin');
-    }
-  };
-
-  const handleSwitchAccounts = () => {
-    setShowUserMenu(false);
-    setShowAccountSwitching(true);
-  };
-
-  const handleAccountSwitched = (token: any) => {
-    // Show loading state
-    setIsSwitchingAccount(true);
-    
-    // Store new token
-    localStorage.setItem('access_token', token.access_token);
-    
-    // Update current user ID and full name
-    const payload = JSON.parse(atob(token.access_token.split('.')[1]));
-    setCurrentUserId(payload.user_id);
-    setCurrentUserFullName(payload.full_name);
-    
-    // Close modal and refresh page to load new user data
-    setShowAccountSwitching(false);
-    
-    // Add a small delay to show the loading effect
-    setTimeout(() => {
-      window.location.reload();
-    }, 500);
-  };
-
-  const handleCloseAccountSwitching = () => {
-    setShowAccountSwitching(false);
-  };
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -151,41 +86,10 @@ export default function Dashboard() {
         </div>
         
         {/* User Menu */}
-        <div className="relative" ref={userMenuRef}>
-          <button 
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            className="rounded-full bg-gray-100 p-2 hover:bg-gray-200 transition-colors"
-          >
-            <UserIcon />
-          </button>
-          
-          {/* Dropdown Menu */}
-          {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-20">
-              <button
-                onClick={handleSwitchAccounts}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-              >
-                Switch Accounts
-              </button>
-              <button
-                onClick={() => {
-                  setShowUserMenu(false);
-                  navigate('/dashboard/privacy');
-                }}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-              >
-                Privacy Notice
-              </button>
-              <button
-                onClick={handleLogout}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-              >
-                Sign Out
-              </button>
-            </div>
-          )}
-        </div>
+        <UserMenu 
+          currentUserId={currentUserId}
+          userFullName={currentUserFullName}
+        />
       </header>
 
       {/* Tab Navigation */}
@@ -253,26 +157,6 @@ export default function Dashboard() {
       {/* Bottom Navigation */}
       <BottomNavigation />
 
-      {/* Account Switching Modal */}
-      {showAccountSwitching && (
-        <AccountSwitching
-          currentUserId={currentUserId}
-          onAccountSwitched={handleAccountSwitched}
-          onClose={handleCloseAccountSwitching}
-        />
-      )}
-
-      {/* Account Switching Loading Overlay */}
-      {isSwitchingAccount && (
-        <div className="fixed inset-0 bg-white bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-lg p-6 max-w-sm w-full mx-4">
-            <div className="flex items-center justify-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
-              <span className="ml-3 text-gray-600">Switching account...</span>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 } 
