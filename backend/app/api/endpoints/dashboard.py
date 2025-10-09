@@ -11,6 +11,7 @@ from app.crud.dependencies import get_current_user
 from app.models.user import User
 from app.models.performance import Performance
 from app.models.confirmed_song import ConfirmedSong
+from app.models.manual_upload_song import ManualUploadSong
 from app.schemas.royalty import (
     DashboardDetailedResponse,
     DashboardStatsResponse,
@@ -54,7 +55,9 @@ async def get_dashboard_stats(
         
         if end_date:
             end_dt = datetime.fromisoformat(end_date)
-            query_filters.append(Performance.performance_date <= end_dt)
+            # Add 1 day to include the entire end date
+            end_dt = end_dt + timedelta(days=1)
+            query_filters.append(Performance.performance_date < end_dt)
         
         # Add territory filter if provided
         if territory and territory != "All Territories":
@@ -94,17 +97,26 @@ async def get_dashboard_stats(
                 territory_data[performance.country]["amount"] += royalty_amount
                 territory_data[performance.country]["count"] += 1
                 
-                # Get songs for this performance
-                song_statement = select(ConfirmedSong).where(
+                # Get songs for this performance (both confirmed and manual upload songs)
+                confirmed_song_statement = select(ConfirmedSong).where(
                     ConfirmedSong.performance_id == performance.id
                 )
-                song_result = await session.exec(song_statement)
-                confirmed_songs = song_result.all()
+                confirmed_song_result = await session.exec(confirmed_song_statement)
+                confirmed_songs = confirmed_song_result.all()
+                
+                manual_upload_statement = select(ManualUploadSong).where(
+                    ManualUploadSong.performance_id == performance.id
+                )
+                manual_upload_result = await session.exec(manual_upload_statement)
+                manual_upload_songs = manual_upload_result.all()
+                
+                # Combine both song lists
+                all_songs = list(confirmed_songs) + list(manual_upload_songs)
                 
                 # Distribute royalty among songs
-                if confirmed_songs:
-                    royalty_per_song = royalty_amount / len(confirmed_songs)
-                    for song in confirmed_songs:
+                if all_songs:
+                    royalty_per_song = royalty_amount / len(all_songs)
+                    for song in all_songs:
                         song_key = f"{song.final_artist_name}/{song.final_song_name}"
                         song_data[song_key]["amount"] += royalty_per_song
                         song_data[song_key]["count"] += 1

@@ -161,6 +161,11 @@ class RoyaltyCalculationService:
         gross_revenue = gross_ticket_sales + additional_income
         tariff_pool = self.calculate_tariff_pool(gross_ticket_sales, additional_income, tariff.tariff_rate)
         
+        # Apply maximum charge cap if applicable
+        if tariff.maximum_charge and tariff_pool > tariff.maximum_charge:
+            logger.info(f"⚠️ Tariff Pool ${tariff_pool} exceeds maximum charge ${tariff.maximum_charge}. Applying cap.")
+            tariff_pool = tariff.maximum_charge
+        
         # Step 2: Calculate net pool (after admin fees)
         net_pool, admin_fee_amount = self.calculate_net_pool(tariff_pool, tariff.admin_rate)
         

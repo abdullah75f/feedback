@@ -106,6 +106,8 @@ export const RecordingControl = () => {
     otherSongs: { title: string; artist: string }[];
   } | undefined>(undefined);
   
+  // Track if this is a pre-recorded upload (no GPS needed)
+  const [isPreRecordedUpload, setIsPreRecordedUpload] = useState(false);
 
   
   // Performance and edge case handling state
@@ -178,6 +180,9 @@ export const RecordingControl = () => {
 
       await handleStopRecordingAttempt();
       
+      // Mark this as a pre-recorded upload (no GPS coordinates needed)
+      setIsPreRecordedUpload(true);
+      
       // Show processing state
       setIsProcessingSongs(true);
       setShowSongConfirmation(true);
@@ -205,6 +210,9 @@ export const RecordingControl = () => {
   // Handle recording stop and song detection
   const handleRecordingStop = async () => {
     handleToggleRecording();
+    
+    // Mark this as NOT a pre-recorded upload (uses GPS from mic recording)
+    setIsPreRecordedUpload(false);
     
     // Show processing state
     setIsProcessingSongs(true);
@@ -310,15 +318,27 @@ export const RecordingControl = () => {
   const handlePostConfirmationComplete = (_submission: LPRSubmission) => {
     
     // TODO: Send submission to backend
+    // Reset all workflow states
     setShowPostConfirmation(false);
+    setShowSongConfirmation(false);
     setConfirmedSongs([]);
+    setDetectedSongs([]);
     setManualUploadData(undefined);
+    setIsPreRecordedUpload(false);
+    setIsProcessingSongs(false);
+    setLatestSongDetection(null); // Clear live song detection
   };
 
   const handlePostConfirmationCancel = () => {
+    // Reset all workflow states
     setShowPostConfirmation(false);
+    setShowSongConfirmation(false);
     setConfirmedSongs([]);
+    setDetectedSongs([]);
     setManualUploadData(undefined);
+    setIsPreRecordedUpload(false);
+    setIsProcessingSongs(false);
+    setLatestSongDetection(null); // Clear live song detection
   };
   const [location, setLocation] = useState<string>('Tap mic to allow location');
   
@@ -700,7 +720,7 @@ export const RecordingControl = () => {
       <PostConfirmationWorkflow
         isVisible={showPostConfirmation}
         confirmedSongs={confirmedSongs}
-        coordinates={locationData ? { lat: locationData.latitude, lng: locationData.longitude } : null}
+        coordinates={isPreRecordedUpload ? null : (locationData ? { lat: locationData.latitude, lng: locationData.longitude } : null)}
         onComplete={handlePostConfirmationComplete}
         onCancel={handlePostConfirmationCancel}
         manualUploadData={manualUploadData}
@@ -746,6 +766,9 @@ export const RecordingControl = () => {
       <ManualSongSelectionModal
         isVisible={showManualSongSelection}
         onConfirm={(selectedSongs, otherSongs) => {
+          // Mark this as a manual upload (no GPS coordinates needed)
+          setIsPreRecordedUpload(true);
+          
           // Store manual upload data for later use
           setManualUploadData({
             selectedSongs,
