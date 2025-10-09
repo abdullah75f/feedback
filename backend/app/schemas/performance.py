@@ -19,6 +19,7 @@ class VenueData(BaseModel):
     address: str = Field(..., max_length=500)
     lat: Optional[float] = None
     lng: Optional[float] = None
+    country: Optional[str] = None  # For pre-recorded uploads
 
 class FinancialData(BaseModel):
     gross_ticket_sales: float = Field(..., gt=0)
@@ -42,6 +43,7 @@ class PerformanceCreate(BaseModel):
     financial: FinancialData
     lpr_submission: LPRSubmission
     confirmed_songs: List[ConfirmedSongData]
+    number_of_works: Optional[int] = None  # For manual uploads
 
 # Response schemas
 class PerformanceResponse(BaseModel):

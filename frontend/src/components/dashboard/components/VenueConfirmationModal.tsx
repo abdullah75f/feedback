@@ -20,14 +20,20 @@ export const VenueConfirmationModal = ({
   const [selectedVenue, setSelectedVenue] = useState<VenueData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', address: '' });
+  const [editForm, setEditForm] = useState({ name: '', address: '', country: '' });
   const [error, setError] = useState<string | null>(null);
   const [hasLookedUp, setHasLookedUp] = useState(false);
+  
+  // Check if this is a pre-recorded upload (no GPS coordinates)
+  const isPreRecorded = coordinates === null;
 
-  // Lookup venues when modal opens
+  // Lookup venues when modal opens (only for mic recordings with coordinates)
   useEffect(() => {
     if (isVisible && coordinates && !hasLookedUp) {
       lookupVenues();
+    } else if (isVisible && isPreRecorded) {
+      // For pre-recorded uploads, go directly to manual entry mode
+      setIsEditing(true);
     }
   }, [isVisible, coordinates?.lat, coordinates?.lng]);
 
@@ -45,7 +51,7 @@ export const VenueConfirmationModal = ({
         setVenues(venueList);
         // Auto-select the first venue (usually the most relevant)
         setSelectedVenue(venueList[0]);
-        setEditForm({ name: venueList[0].name, address: venueList[0].address });
+        setEditForm({ name: venueList[0].name, address: venueList[0].address, country: '' });
       } else {
         setError('Could not find venue information for this location. Please enter manually.');
         setIsEditing(true);
@@ -61,12 +67,12 @@ export const VenueConfirmationModal = ({
 
   const handleVenueSelect = (venue: VenueData) => {
     setSelectedVenue(venue);
-    setEditForm({ name: venue.name, address: venue.address });
+    setEditForm({ name: venue.name, address: venue.address, country: '' });
   };
 
   const handleEdit = () => {
     setIsEditing(true);
-    setEditForm({ name: selectedVenue?.name || '', address: selectedVenue?.address || '' });
+    setEditForm({ name: selectedVenue?.name || '', address: selectedVenue?.address || '', country: '' });
   };
 
   const handleSaveEdit = () => {
@@ -74,12 +80,19 @@ export const VenueConfirmationModal = ({
       setError('Please enter both venue name and address.');
       return;
     }
+    
+    // For pre-recorded uploads, require country field
+    if (isPreRecorded && !editForm.country.trim()) {
+      setError('Please enter the country.');
+      return;
+    }
 
     const updatedVenue: VenueData = {
       name: editForm.name.trim(),
       address: editForm.address.trim(),
       coordinates: coordinates || { lat: 0, lng: 0 },
-      isManualEntry: true
+      isManualEntry: true,
+      country: isPreRecorded ? editForm.country.trim() : undefined
     };
 
     setSelectedVenue(updatedVenue);
@@ -97,7 +110,7 @@ export const VenueConfirmationModal = ({
 
   return (
     <div className="fixed inset-0 bg-transparent backdrop-blur-md flex items-start justify-center pt-8 p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
+      <div className="bg-white/95 backdrop-blur-sm rounded-lg max-w-2xl w-full max-h-[85vh] overflow-hidden shadow-2xl border border-white/20 flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-gray-200 flex-shrink-0">
           <div className="flex items-center justify-between">
@@ -151,6 +164,20 @@ export const VenueConfirmationModal = ({
                   rows={3}
                 />
               </div>
+              {isPreRecorded && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Country *
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.country}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, country: e.target.value }))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Enter country"
+                  />
+                </div>
+              )}
               {error && (
                 <div className="text-red-600 text-sm">{error}</div>
               )}
@@ -161,8 +188,8 @@ export const VenueConfirmationModal = ({
                 Found {venues.length} venue{venues.length !== 1 ? 's' : ''} near your location:
               </div>
               
-              {/* Venue List */}
-              <div className="space-y-3 max-h-96 overflow-y-auto">
+              {/* Venue List - Fixed height with scroll */}
+              <div className="space-y-3 max-h-[40vh] overflow-y-auto">
                 {venues.map((venue, index) => (
                   <div
                     key={venue.placeId || index}

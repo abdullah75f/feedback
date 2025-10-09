@@ -73,13 +73,19 @@ export const PostConfirmationWorkflow = ({
       
       // Send to backend
       try {
+        // Calculate number of works for manual uploads
+        const numberOfWorks = manualUploadData 
+          ? (manualUploadData.selectedSongs.length + manualUploadData.otherSongs.length)
+          : confirmedSongs.length;
+
         const performanceData = {
           recording_id: `recording_${Date.now()}`, // Generate a temporary recording ID
           venue: {
             name: venue.name,
             address: venue.address,
             lat: venue.coordinates.lat,
-            lng: venue.coordinates.lng
+            lng: venue.coordinates.lng,
+            ...(venue.country && { country: venue.country }) // Include country for pre-recorded uploads
           },
           financial: {
             gross_ticket_sales: financial.grossTicketSales,
@@ -91,6 +97,7 @@ export const PostConfirmationWorkflow = ({
           lpr_submission: {
             submit_lpr: submitLPR
           },
+          number_of_works: numberOfWorks, // Include number of works for manual uploads
           // Only include confirmed_songs if this is NOT a manual upload
           confirmed_songs: manualUploadData ? [] : confirmedSongs.map(song => ({
             detected_song_id: `detected_${Date.now()}_${Math.random()}`, // Generate temporary ID

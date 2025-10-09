@@ -41,6 +41,7 @@ export interface VenueData {
   rating?: number | null;
   types?: string[];
   placeId?: string;
+  country?: string; // For pre-recorded uploads without GPS
 }
 
 export interface FinancialData {

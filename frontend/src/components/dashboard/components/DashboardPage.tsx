@@ -102,9 +102,10 @@ export const DashboardPage = () => {
     }
   };
 
+  // Load dashboard data on mount
   useEffect(() => {
     loadDashboardData();
-  }, [startDate, endDate, selectedTerritory]);
+  }, []);
 
   if (loading) {
     return (
@@ -185,6 +186,13 @@ export const DashboardPage = () => {
               />
             </div>
           </div>
+          {/* Apply Filters Button */}
+          <button
+            onClick={loadDashboardData}
+            className="px-4 py-2 bg-blue-600 text-white text-xs md:text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
+          >
+            Apply Filters
+          </button>
           {/* Territory Filter */}
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
             <span className="text-xs md:text-sm font-medium text-gray-700">Territory:</span>

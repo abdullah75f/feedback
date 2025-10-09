@@ -21,17 +21,25 @@ class PerformanceCRUD:
         # Calculate total incomes
         total_incomes = performance_data.financial.gross_ticket_sales + performance_data.financial.additional_income
         
-        # Derive country from GPS coordinates
-        country = await geocoding_service.determine_country(
-            lat=performance_data.venue.lat,
-            lng=performance_data.venue.lng,
-            address=performance_data.venue.address
-        )
-        logger.info(f"📍 Determined country for performance: {country}")
+        # Use country from request if provided (pre-recorded uploads), otherwise derive from GPS
+        if performance_data.venue.country:
+            country = performance_data.venue.country
+            logger.info(f"📍 Using country from request (pre-recorded upload): {country}")
+        else:
+            country = await geocoding_service.determine_country(
+                lat=performance_data.venue.lat,
+                lng=performance_data.venue.lng,
+                address=performance_data.venue.address
+            )
+            logger.info(f"📍 Determined country from GPS coordinates: {country}")
         
-        # Count number of works (songs) from confirmed_songs
-        number_of_works = len(performance_data.confirmed_songs) if performance_data.confirmed_songs else 0
-        logger.info(f"🎵 Number of works in performance: {number_of_works}")
+        # Use number_of_works from request if provided (manual uploads), otherwise count from confirmed_songs
+        if performance_data.number_of_works is not None:
+            number_of_works = performance_data.number_of_works
+            logger.info(f"🎵 Using number of works from request (manual upload): {number_of_works}")
+        else:
+            number_of_works = len(performance_data.confirmed_songs) if performance_data.confirmed_songs else 0
+            logger.info(f"🎵 Counted number of works from confirmed_songs: {number_of_works}")
         
         # Create performance record
         performance = Performance(
