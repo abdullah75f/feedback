@@ -155,7 +155,6 @@ export const DashboardPage = () => {
             {/* User Menu */}
             <UserMenu 
               currentUserId={userInfo.userId}
-              userFullName={userInfo.fullName}
               className="ml-3"
             />
           </div>
