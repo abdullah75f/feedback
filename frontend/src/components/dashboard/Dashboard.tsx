@@ -88,7 +88,6 @@ export default function Dashboard() {
         {/* User Menu */}
         <UserMenu 
           currentUserId={currentUserId}
-          userFullName={currentUserFullName}
         />
       </header>
 

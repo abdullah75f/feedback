@@ -7,13 +7,11 @@ import { useGDPRCompliance } from '../../hooks/useGDPRCompliance';
 
 interface UserMenuProps {
   currentUserId: string;
-  userFullName: string;
   className?: string;
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({ 
   currentUserId, 
-  userFullName, 
   className = "" 
 }) => {
   const navigate = useNavigate();
