@@ -26,7 +26,7 @@ async def delete_user_data_simple(
         
         # Store original user info for confirmation email
         original_email = current_user.email
-        original_username = current_user.username or "User"
+        original_username = current_user.full_name or "User"
         
         # Use minimal deletion service for all deletion logic
         deletion_result = await minimal_deletion_service.delete_user_data(
@@ -37,7 +37,7 @@ async def delete_user_data_simple(
         # Send confirmation email
         email_sent = await send_data_deletion_confirmation_email(
             email=original_email,
-            username=original_username,
+            full_name=original_username,
             deletion_details={
                 'total_performances_deleted': deletion_result['total_performances_deleted'],
                 'total_songs_deleted': deletion_result['total_songs_deleted'],
