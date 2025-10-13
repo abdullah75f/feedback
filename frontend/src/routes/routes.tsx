@@ -11,6 +11,7 @@ import VerifyCode from '../components/authentication/VerifyCode';
 import GoogleCallback from '../components/authentication/GoogleCallback';
 import Dashboard from '../components/dashboard/Dashboard';
 import DashboardPage from '../components/dashboard/components/DashboardPage';
+import PerformanceHistoryPage from '../components/dashboard/components/PerformanceHistoryPage';
 import BottomNavigation from '../components/dashboard/components/BottomNavigation';
 
 // Profile Page Component
@@ -37,6 +38,7 @@ export default function AppRoutes() {
         <Route path="/verify-code" element={<PageTransition><VerifyCode /></PageTransition>} />
         <Route path="/dashboard" element={<PageTransition><AuthGuard><Dashboard /></AuthGuard></PageTransition>} />
         <Route path="/dashboard/reports" element={<PageTransition><AuthGuard><DashboardPage /></AuthGuard></PageTransition>} />
+        <Route path="/dashboard/performance-history" element={<PageTransition><AuthGuard><PerformanceHistoryPage /></AuthGuard></PageTransition>} />
         <Route path="/dashboard/profile" element={<PageTransition><AuthGuard><ProfilePage /></AuthGuard></PageTransition>} />
         <Route path="/auth/google/callback" element={<GoogleCallback />} />
       </Routes>

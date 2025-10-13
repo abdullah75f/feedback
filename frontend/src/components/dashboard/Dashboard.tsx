@@ -10,7 +10,6 @@ import type { Song } from '../../types/song';
 import { UploadSection } from './components/UploadSection';
 import { SongsList } from './components/SongsList';
 import { RecordingControl } from './components/RecordingControl';
-import BottomNavigation from './components/BottomNavigation';
 import UserMenu from '../common/UserMenu';
 
 
@@ -79,10 +78,18 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {/* Header */}
-      <header className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white sticky top-0 z-10">
-        <div className="flex items-center gap-3">
-          <img src={logo} alt="Feedback Logo" className="w-8 h-8 md:w-10 md:h-10" />
-          <h1 className="text-lg md:text-xl font-semibold text-gray-900">Artist Dashboard</h1>
+      <header className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 bg-white sticky top-0 z-10">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <img src={logo} alt="Feedback Logo" className="w-8 h-8 sm:w-10 sm:h-10" />
+          <div>
+            <div className="flex items-center gap-2">
+              <svg className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+              </svg>
+              <h1 className="text-base sm:text-xl font-bold text-gray-900">Artist Dashboard</h1>
+            </div>
+            <p className="text-xs text-gray-500 ml-7 sm:ml-8 hidden sm:block">Upload and track your music</p>
+          </div>
         </div>
         
         {/* User Menu */}
@@ -152,10 +159,6 @@ export default function Dashboard() {
           </div>
         )}
       </main>
-
-      {/* Bottom Navigation */}
-      <BottomNavigation />
-
     </div>
   );
 } 
