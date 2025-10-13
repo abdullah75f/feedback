@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getDashboardStats, getAvailableTerritories } from '../../../api/api';
-import BottomNavigation from './BottomNavigation';
 import UserMenu from '../../common/UserMenu';
+import logo from '../../../assets/Round Logo.png';
 
 interface DashboardStats {
   total_shows: number;
@@ -42,6 +42,7 @@ interface DashboardData {
 export const DashboardPage = () => {
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [selectedTerritory, setSelectedTerritory] = useState('All Territories');
@@ -99,6 +100,7 @@ export const DashboardPage = () => {
       console.error('Error loading dashboard data:', error);
     } finally {
       setLoading(false);
+      setIsInitialLoad(false);
     }
   };
 
@@ -107,9 +109,10 @@ export const DashboardPage = () => {
     loadDashboardData();
   }, []);
 
-  if (loading) {
+  // Only show full-screen loading on initial page load
+  if (loading && isInitialLoad) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-screen bg-gray-50">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
@@ -130,36 +133,32 @@ export const DashboardPage = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header - Mobile First */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3 md:px-6 md:py-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2 md:gap-3">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <svg className="w-5 h-5 md:w-6 md:h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M18 3a1 1 0 00-1.196-.98l-10 2A1 1 0 006 5v9.114A4.369 4.369 0 005 14c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V7.82l8-1.6v5.894A4.37 4.37 0 0015 12c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V3z"/>
-              </svg>
-            </div>
+        {/* Header */}
+      <header className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 bg-white sticky top-0 z-10">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <img src={logo} alt="Feedback Logo" className="w-8 h-8 sm:w-10 sm:h-10" />
             <div>
-              <h1 className="text-xl md:text-2xl font-bold text-gray-900">Dashboard</h1>
-              <p className="text-xs md:text-sm text-gray-500 hidden sm:block">Overview of your music performance and earnings</p>
+            <div className="flex items-center gap-2">
+              <svg className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+              </svg>
+              <h1 className="text-base sm:text-xl font-bold text-gray-900">Dashboard</h1>
             </div>
-          </div>
-          
-          {/* User Info and Menu */}
-          <div className="flex items-center justify-between">
-            <div className="flex flex-col md:text-right">
-              <p className="text-sm md:text-lg font-semibold text-gray-900">{userInfo.fullName}</p>
-              <p className="text-xs md:text-sm text-gray-500">IPI: {userInfo.ipi}</p>
-            </div>
-            
-            {/* User Menu */}
-            <UserMenu 
-              currentUserId={userInfo.userId}
-              className="ml-3"
-            />
+            <p className="text-xs text-gray-500 ml-7 sm:ml-8 hidden sm:block">Overview of your music performance and earnings</p>
           </div>
         </div>
-      </div>
+        
+        {/* User Info and Menu */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="hidden md:flex flex-col text-right">
+            <p className="text-sm font-semibold text-gray-900">{userInfo.fullName}</p>
+            <p className="text-xs text-gray-500">IPI: {userInfo.ipi}</p>
+          </div>
+          
+          {/* User Menu */}
+          <UserMenu currentUserId={userInfo.userId} />
+        </div>
+      </header>
 
       {/* Filters - Mobile First */}
       <div className="bg-white border-b border-gray-200 px-4 py-3 md:px-6 md:py-4">
@@ -186,7 +185,7 @@ export const DashboardPage = () => {
             </div>
           </div>
           {/* Apply Filters Button */}
-          <button
+            <button
             onClick={loadDashboardData}
             className="px-4 py-2 bg-blue-600 text-white text-xs md:text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
           >
@@ -294,7 +293,7 @@ export const DashboardPage = () => {
                 <div className="w-16 h-16 md:w-20 md:h-20 bg-gray-100 rounded-full flex items-center justify-center mb-3 md:mb-4">
                   <svg className="w-8 h-8 md:w-10 md:h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                  </svg>
+                </svg>
                 </div>
                 <h4 className="text-sm md:text-base font-semibold text-gray-900 mb-1 md:mb-2">No royalty data yet</h4>
                 <p className="text-xs md:text-sm text-gray-500 max-w-xs">
@@ -425,9 +424,6 @@ export const DashboardPage = () => {
           </div>
         </div>
       </div>
-      
-      {/* Bottom Navigation */}
-      <BottomNavigation />
     </div>
   );
 };
