@@ -57,6 +57,8 @@ export const useGDPRCompliance = () => {
     showConsentBanner: false,
     userDataRequests: []
   });
+  const [isExporting, setIsExporting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Load consent state from localStorage on mount
   useEffect(() => {
@@ -140,23 +142,26 @@ export const useGDPRCompliance = () => {
   };
 
   const requestDataDeletion = async (reason?: string): Promise<{ success: boolean; message: string; immediate_logout?: boolean }> => {
-    // Get current user email from JWT
-    const userEmail = await getCurrentUserEmail();
-    if (!userEmail) {
-      return {
-        success: false,
-        message: 'Unable to identify user. Please log in again.'
-      };
-    }
-    const request: UserDataRequest = {
-      type: 'delete',
-      email: userEmail,
-      reason,
-      timestamp: Date.now(),
-      status: 'pending'
-    };
-
+    setIsDeleting(true);
     try {
+      // Get current user email from JWT
+      const userEmail = await getCurrentUserEmail();
+      if (!userEmail) {
+        return {
+          success: false,
+          message: 'Unable to identify user. Please log in again.'
+        };
+      }
+      const request: UserDataRequest = {
+        type: 'delete',
+        email: userEmail,
+        reason,
+        timestamp: Date.now(),
+        status: 'pending'
+      };
+
+      // Inner try block for actual deletion
+      try {
       // Add to local requests
       const updatedRequests = [...state.userDataRequests, request];
       localStorage.setItem('feedback_gdpr_requests', JSON.stringify(updatedRequests));
@@ -221,31 +226,35 @@ export const useGDPRCompliance = () => {
           message: 'Failed to submit deletion request. Please contact support.'
         };
       }
-    } catch (error) {
-      return {
-        success: false,
-        message: 'Network error. Please try again later or contact support.'
-      };
+      } catch (error) {
+        return {
+          success: false,
+          message: 'Network error. Please try again later or contact support.'
+        };
+      }
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const requestDataExport = async (): Promise<{ success: boolean; message: string }> => {
-    // Get current user email from JWT
-    const userEmail = await getCurrentUserEmail();
-    if (!userEmail) {
-      return {
-        success: false,
-        message: 'Unable to identify user. Please log in again.'
-      };
-    }
-    const request: UserDataRequest = {
-      type: 'export',
-      email: userEmail,
-      timestamp: Date.now(),
-      status: 'pending'
-    };
-
+    setIsExporting(true);
     try {
+      // Get current user email from JWT
+      const userEmail = await getCurrentUserEmail();
+      if (!userEmail) {
+        return {
+          success: false,
+          message: 'Unable to identify user. Please log in again.'
+        };
+      }
+      const request: UserDataRequest = {
+        type: 'export',
+        email: userEmail,
+        timestamp: Date.now(),
+        status: 'pending'
+      };
+
       // Add to local requests
       const updatedRequests = [...state.userDataRequests, request];
       localStorage.setItem('feedback_gdpr_requests', JSON.stringify(updatedRequests));
@@ -282,6 +291,8 @@ export const useGDPRCompliance = () => {
         success: false,
         message: 'Network error. Please try again later or contact support.'
       };
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -331,6 +342,8 @@ export const useGDPRCompliance = () => {
     dismissConsentBanner,
     requestDataDeletion,
     requestDataExport,
+    isExporting,
+    isDeleting,
     canUseAnalytics,
     canUsePerformanceTracking,
     canUseFunctionalCookies
