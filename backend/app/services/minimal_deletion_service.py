@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.performance import Performance
 from app.models.song import Song
 from app.models.confirmed_song import ConfirmedSong
+from app.models.manual_upload_song import ManualUploadSong
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,17 +32,22 @@ class MinimalDeletionService:
                 'total_performances_deleted': 0,
                 'total_songs_deleted': 0,
                 'total_confirmed_songs_deleted': 0,
+                'total_manual_upload_songs_deleted': 0,
                 'user_anonymized': False
             }
             
-            # Step 1: Delete confirmed songs for user's performances
+            # Step 1: Get all user's performances
             performances_result = await db.exec(
                 select(Performance).where(Performance.user_id == user_id)
             )
             performances = performances_result.all()
             
+            # Step 2: Delete confirmed songs AND manual upload songs for each performance
             confirmed_songs_count = 0
+            manual_songs_count = 0
+            
             for performance in performances:
+                # Delete confirmed songs
                 confirmed_result = await db.exec(
                     select(ConfirmedSong).where(ConfirmedSong.performance_id == performance.id)
                 )
@@ -50,17 +56,28 @@ class MinimalDeletionService:
                 
                 for confirmed_song in confirmed_songs:
                     await db.delete(confirmed_song)
+                
+                # Delete manual upload songs
+                manual_result = await db.exec(
+                    select(ManualUploadSong).where(ManualUploadSong.performance_id == performance.id)
+                )
+                manual_songs = manual_result.all()
+                manual_songs_count += len(manual_songs)
+                
+                for manual_song in manual_songs:
+                    await db.delete(manual_song)
             
             deletion_stats['total_confirmed_songs_deleted'] = confirmed_songs_count
-            logger.info(f"Deleted {confirmed_songs_count} confirmed songs")
+            deletion_stats['total_manual_upload_songs_deleted'] = manual_songs_count
+            logger.info(f"Deleted {confirmed_songs_count} confirmed songs and {manual_songs_count} manual upload songs")
             
-            # Step 2: Delete performances
+            # Step 3: Delete performances
             for performance in performances:
                 await db.delete(performance)
             deletion_stats['total_performances_deleted'] = len(performances)
             logger.info(f"Deleted {len(performances)} performances")
             
-            # Step 3: Delete songs
+            # Step 4: Delete songs
             songs_result = await db.exec(
                 select(Song).where(Song.user_id == user_id)
             )
@@ -71,7 +88,7 @@ class MinimalDeletionService:
             deletion_stats['total_songs_deleted'] = len(songs)
             logger.info(f"Deleted {len(songs)} songs")
             
-            # Step 4: Mark user as deleted (NO field anonymization - just flag as deleted)
+            # Step 5: Mark user as deleted (NO field anonymization - just flag as deleted)
             user_result = await db.exec(select(User).where(User.id == user_id))
             user = user_result.first()
             
@@ -83,19 +100,21 @@ class MinimalDeletionService:
                 user.reset_code = None
                 user.reset_code_expires = None
                 
-                # Add a unique prefix to email/username to identify as deleted
+                # Add a unique prefix to email to identify as deleted
                 import time
                 timestamp = int(time.time())
                 
                 if not user.email.startswith("DELETED_"):
                     user.email = f"DELETED_{timestamp}_{user.email}"
-                if not user.username.startswith("DELETED_"):
-                    user.username = f"DELETED_{timestamp}_{user.username}"
+                
+                # Anonymize full name
+                if not user.full_name.startswith("DELETED_"):
+                    user.full_name = f"DELETED_USER_{timestamp}"
                 
                 db.add(user)
                 deletion_stats['user_anonymized'] = True
                 
-                logger.info(f"User marked as deleted - email: {user.email}")
+                logger.info(f"User marked as deleted - user_id: {user_id}, email: {user.email}")
             
             # Commit all changes
             await db.commit()
