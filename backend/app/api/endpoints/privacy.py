@@ -94,11 +94,11 @@ async def export_user_data(
         user_data = {
             'user_info': {
                 'id': current_user.id,
-                'username': current_user.username,
+                'full_name': current_user.full_name,
                 'email': current_user.email,
+                'user_type': current_user.user_type.value if current_user.user_type else None,
                 'dob': current_user.dob,
                 'address': current_user.address,
-                'phone_number': current_user.phone_number,
                 'ipi_number': current_user.ipi_number,
                 'collection_society': current_user.collection_society.value if current_user.collection_society else None,
                 'artist_band_name': current_user.artist_band_name,
@@ -174,7 +174,7 @@ async def export_user_data(
         # Send the data export via email
         email_sent = await send_data_export_email(
             email=current_user.email,
-            username=current_user.username or "User",
+            full_name=current_user.full_name or "User",
             export_data=export_data
         )
         
