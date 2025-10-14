@@ -332,8 +332,12 @@ export const DashboardPage = () => {
                           className="w-full bg-blue-500 rounded-t hover:bg-blue-600 transition-colors relative group"
                           style={{ height: `${height}%`, minHeight: data.amount > 0 ? '20px' : '0' }}
                         >
-                          <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-1.5 md:px-2 py-0.5 md:py-1 rounded text-[10px] md:text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                            £{data.amount.toFixed(2)}
+                          {/* Tooltip positioned inside the chart area */}
+                          <div className="absolute top-2 left-1/2 transform -translate-x-1/2 bg-gray-100 text-gray-900 px-2 py-1.5 rounded text-[10px] md:text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 shadow-md border">
+                            <div className="text-center">
+                              <div className="font-medium">{data.month}</div>
+                              <div className="text-gray-600">Royalties {Math.round(data.amount)}</div>
+                            </div>
                           </div>
                         </div>
                       </div>
