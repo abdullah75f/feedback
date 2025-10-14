@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getDashboardStats, getAvailableTerritories } from '../../../api/api';
 import UserMenu from '../../common/UserMenu';
 import logo from '../../../assets/Round Logo.png';
@@ -53,6 +53,10 @@ export const DashboardPage = () => {
     ipi: '', 
     userId: '' 
   });
+  
+  // Refs for date inputs to force clear
+  const startDateRef = useRef<HTMLInputElement>(null);
+  const endDateRef = useRef<HTMLInputElement>(null);
 
   // Load user info from token
   useEffect(() => {
@@ -128,8 +132,24 @@ export const DashboardPage = () => {
 
   const { stats, monthly_royalties, royalties_by_territory, royalties_by_song } = dashboardData;
 
-  // Calculate max value for chart scaling
-  const maxMonthlyRoyalty = Math.max(...monthly_royalties.map(m => m.amount), 0);
+  // Filter monthly royalties to show only latest year when no filters are applied
+  const displayMonthlyRoyalties = (() => {
+    if (!monthly_royalties || monthly_royalties.length === 0) {
+      return [];
+    }
+
+    // If date filters are applied, show all data from the filtered range
+    if (startDate || endDate) {
+      return monthly_royalties;
+    }
+
+    // If no filters applied, show only the latest year
+    const latestYear = Math.max(...monthly_royalties.map(m => m.year));
+    return monthly_royalties.filter(m => m.year === latestYear);
+  })();
+
+  // Calculate max value for chart scaling using filtered data
+  const maxMonthlyRoyalty = Math.max(...displayMonthlyRoyalties.map(m => m.amount), 0);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
@@ -168,6 +188,7 @@ export const DashboardPage = () => {
             <span className="text-xs md:text-sm font-medium text-gray-700">Period:</span>
             <div className="flex items-center gap-2">
               <input
+                ref={startDateRef}
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -176,6 +197,7 @@ export const DashboardPage = () => {
               />
               <span className="text-xs md:text-sm text-gray-500">to</span>
               <input
+                ref={endDateRef}
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -184,13 +206,45 @@ export const DashboardPage = () => {
               />
             </div>
           </div>
-          {/* Apply Filters Button */}
+          
+          {/* Filter Buttons - Clear on Left, Apply on Right */}
+          <div className="flex gap-2">
             <button
-            onClick={loadDashboardData}
-            className="px-4 py-2 bg-blue-600 text-white text-xs md:text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
-          >
-            Apply Filters
-          </button>
+              onClick={async () => {
+                // Force clear the input fields
+                if (startDateRef.current) startDateRef.current.value = '';
+                if (endDateRef.current) endDateRef.current.value = '';
+                
+                // Clear state
+                setStartDate('');
+                setEndDate('');
+                setSelectedTerritory('All Territories');
+                
+                // Reload with cleared filters immediately
+                try {
+                  setLoading(true);
+                  const response = await getDashboardStats('', '', 'All Territories');
+                  if (response.ok) {
+                    setDashboardData(response.data);
+                  }
+                } catch (error) {
+                  console.error('Error loading dashboard data:', error);
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="px-4 py-2 bg-gray-100 text-gray-700 text-xs md:text-sm font-medium rounded-md hover:bg-gray-200 transition-colors border border-gray-300"
+            >
+              Clear Filters
+            </button>
+            <button
+              onClick={loadDashboardData}
+              className="px-4 py-2 bg-blue-600 text-white text-xs md:text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
+            >
+              Apply Filters
+            </button>
+          </div>
+          
           {/* Territory Filter */}
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
             <span className="text-xs md:text-sm font-medium text-gray-700">Territory:</span>
@@ -267,9 +321,9 @@ export const DashboardPage = () => {
             </div>
             
             {/* Chart - Mobile: show last 6, Desktop: show last 8 */}
-            {monthly_royalties.length > 0 && maxMonthlyRoyalty > 0 ? (
+            {displayMonthlyRoyalties.length > 0 && maxMonthlyRoyalty > 0 ? (
               <div className="h-48 md:h-64 flex items-end justify-between gap-1 md:gap-2 overflow-x-auto">
-                {monthly_royalties.slice(-6).map((data, index) => {
+                {displayMonthlyRoyalties.slice(-6).map((data, index) => {
                   const height = maxMonthlyRoyalty > 0 ? (data.amount / maxMonthlyRoyalty) * 100 : 0;
                   return (
                     <div key={index} className="flex-1 flex flex-col items-center min-w-[40px] md:min-w-0">
