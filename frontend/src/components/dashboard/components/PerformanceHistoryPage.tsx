@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getPerformanceHistory } from '../../../api/api';
 import UserMenu from '../../common/UserMenu';
 import logo from '../../../assets/Round Logo.png';
@@ -53,6 +53,10 @@ export const PerformanceHistoryPage = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [currentUserId, setCurrentUserId] = useState<string>('');
+  
+  // Refs for date inputs to force clear
+  const startDateRef = useRef<HTMLInputElement>(null);
+  const endDateRef = useRef<HTMLInputElement>(null);
 
   // Load current user info on component mount
   useEffect(() => {
@@ -89,9 +93,10 @@ export const PerformanceHistoryPage = () => {
     }
   };
 
+  // Load performance history on initial mount only
   useEffect(() => {
     loadPerformanceHistory();
-  }, [startDate, endDate]);
+  }, []); // Empty dependency array - only runs on mount
 
   const togglePerformance = (performanceId: string) => {
     setExpandedPerformance(expandedPerformance === performanceId ? null : performanceId);
@@ -213,6 +218,7 @@ export const PerformanceHistoryPage = () => {
               <label className="text-xs sm:text-sm font-medium text-gray-700">Period:</label>
               <div className="flex items-center gap-2 flex-1">
                 <input
+                  ref={startDateRef}
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -221,6 +227,7 @@ export const PerformanceHistoryPage = () => {
                 />
                 <span className="text-xs sm:text-sm text-gray-500">to</span>
                 <input
+                  ref={endDateRef}
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
@@ -228,6 +235,45 @@ export const PerformanceHistoryPage = () => {
                   placeholder="Finish"
                 />
               </div>
+            </div>
+            
+            {/* Filter Buttons - Clear on Left, Apply on Right */}
+            <div className="flex gap-2 mt-3 sm:mt-4">
+              <button
+                onClick={async () => {
+                  // Force clear the input fields
+                  if (startDateRef.current) startDateRef.current.value = '';
+                  if (endDateRef.current) endDateRef.current.value = '';
+                  
+                  // Clear state
+                  setStartDate('');
+                  setEndDate('');
+                  
+                  // Wait for state to update, then reload with cleared filters
+                  setTimeout(async () => {
+                    try {
+                      setLoading(true);
+                      const response = await getPerformanceHistory('', '');
+                      if (response.ok) {
+                        setHistoryData(response.data);
+                      }
+                    } catch (error) {
+                      console.error('Error loading performance history:', error);
+                    } finally {
+                      setLoading(false);
+                    }
+                  }, 0);
+                }}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gray-100 text-gray-700 text-xs sm:text-sm font-medium rounded-md hover:bg-gray-200 transition-colors border border-gray-300"
+              >
+                Clear Filters
+              </button>
+              <button
+                onClick={loadPerformanceHistory}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
+              >
+                Apply Filters
+              </button>
             </div>
           </div>
         </div>
