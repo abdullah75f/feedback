@@ -12,6 +12,7 @@ class Token(BaseModel):
     expires_in: int  # seconds
     user_id: str
     full_name: str
+    ipi_number: Optional[str] = None
 
 class TokenData(BaseModel):
     user_id: Optional[str] = None

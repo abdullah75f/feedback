@@ -88,7 +88,11 @@ async def login(
     
     # Create access token
     access_token = create_access_token(
-        data={"user_id": authenticated_user.id, "full_name": authenticated_user.full_name}
+        data={
+            "user_id": authenticated_user.id, 
+            "full_name": authenticated_user.full_name,
+            "ipi_number": authenticated_user.ipi_number
+        }
     )
     
     return Token(
@@ -96,7 +100,8 @@ async def login(
         token_type="bearer",
         expires_in=1440 * 60,  
         user_id=str(authenticated_user.id),
-        full_name=authenticated_user.full_name
+        full_name=authenticated_user.full_name,
+        ipi_number=authenticated_user.ipi_number
     )
 
 @router.post("/login-with-account-selection", response_model=AccountSelectionResponse)
@@ -268,7 +273,11 @@ async def login_with_specific_account(
     
     # Create access token
     access_token = create_access_token(
-        data={"user_id": authenticated_user.id, "full_name": authenticated_user.full_name}
+        data={
+            "user_id": authenticated_user.id, 
+            "full_name": authenticated_user.full_name,
+            "ipi_number": authenticated_user.ipi_number
+        }
     )
     
     return Token(
@@ -276,7 +285,8 @@ async def login_with_specific_account(
         token_type="bearer",
         expires_in=1440 * 60,  
         user_id=str(authenticated_user.id),
-        full_name=authenticated_user.full_name
+        full_name=authenticated_user.full_name,
+        ipi_number=authenticated_user.ipi_number
     )
 
 @router.post("/forgot-password")
