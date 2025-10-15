@@ -170,8 +170,8 @@ export const DashboardPage = () => {
         
         {/* User Info and Menu */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden md:flex flex-col text-right">
-            <p className="text-sm font-semibold text-gray-900">{userInfo.fullName}</p>
+          <div className="flex flex-col text-right">
+            <p className="text-xs sm:text-sm font-semibold text-gray-900">{userInfo.fullName}</p>
             <p className="text-xs text-gray-500">IPI: {userInfo.ipi}</p>
           </div>
           

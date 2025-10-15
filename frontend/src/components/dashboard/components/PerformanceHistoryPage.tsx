@@ -53,6 +53,11 @@ export const PerformanceHistoryPage = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [currentUserId, setCurrentUserId] = useState<string>('');
+  const [userInfo, setUserInfo] = useState<{ fullName: string; ipi: string; userId: string }>({ 
+    fullName: '', 
+    ipi: '', 
+    userId: '' 
+  });
   
   // Refs for date inputs to force clear
   const startDateRef = useRef<HTMLInputElement>(null);
@@ -66,6 +71,11 @@ export const PerformanceHistoryPage = () => {
         if (token) {
           const payload = JSON.parse(atob(token.split('.')[1]));
           setCurrentUserId(payload.user_id);
+          setUserInfo({
+            fullName: payload.full_name || 'User',
+            ipi: payload.ipi_number || 'N/A',
+            userId: payload.user_id || ''
+          });
         }
       } catch (error) {
         console.error('Error loading user info:', error);
@@ -142,8 +152,16 @@ export const PerformanceHistoryPage = () => {
           </div>
         </div>
         
-        {/* User Menu */}
-        <UserMenu currentUserId={currentUserId} />
+        {/* User Info and Menu */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-col text-right">
+            <p className="text-xs sm:text-sm font-semibold text-gray-900">{userInfo.fullName}</p>
+            <p className="text-xs text-gray-500">IPI: {userInfo.ipi}</p>
+          </div>
+          
+          {/* User Menu */}
+          <UserMenu currentUserId={currentUserId} />
+        </div>
       </header>
 
       {/* Summary Cards */}
