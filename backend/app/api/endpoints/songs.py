@@ -1481,7 +1481,10 @@ async def delete_song_endpoint(
 ):
     """Delete a song"""
     try:
-        if v_id_service.is_live_recording(current_user.id):
+        # Cache user_id to avoid lazy loading issues in error handlers
+        user_id = current_user.id
+        
+        if v_id_service.is_live_recording(user_id):
             logger.error("Tried to delete song while recording is in progress")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1489,16 +1492,16 @@ async def delete_song_endpoint(
             )
 
 
-        logger.info(f"Attempting to delete song {song_id} for user {current_user.id}")
-        song = await get_song_by_id(session, song_id, current_user.id)
+        logger.info(f"Attempting to delete song {song_id} for user {user_id}")
+        song = await get_song_by_id(session, song_id, user_id)
         if not song:
-            logger.warning(f"Song {song_id} not found for user {current_user.id}")
+            logger.warning(f"Song {song_id} not found for user {user_id}")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found"
             )
         else:
-            v_id_service.delete_song(current_user.id, song.s3_key)
+            v_id_service.delete_song(user_id, song.s3_key)
 
         if song.s3_key:
             mp3_key = song.s3_key
@@ -1508,14 +1511,14 @@ async def delete_song_endpoint(
             logger.info(f"Deleting file from S3: {embedding_key}")
             s3_service.delete_file(embedding_key)
 
-        success = await delete_song(session, song_id, current_user.id)
+        success = await delete_song(session, song_id, user_id)
         if not success:
-            logger.error(f"Failed to delete song {song_id} from DB for user {current_user.id}")
+            logger.error(f"Failed to delete song {song_id} from DB for user {user_id}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to delete song"
             )
-        logger.info(f"Successfully deleted song {song_id} for user {current_user.id}")
+        logger.info(f"Successfully deleted song {song_id} for user {user_id}")
         return {"message": "Song deleted", "song_id": song_id}
     except HTTPException:
         raise
