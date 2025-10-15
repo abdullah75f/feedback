@@ -105,9 +105,10 @@ class VersionIDUser:
             self.labels = self.labels[self.labels != label]
             self.labels[idxsong:] -= 1 # All of the songs after the removal point have shifted
             len_labels = self.labels.size
-            last_label = self.labels[-1]
+            last_label = self.labels[-1] if len_labels > 0 else "N/A"
             logger.info(f"Removed song with file_name {song.file_name} (key {song.s3_key}) from embedding database for user {self.user_id}, at offset {idxsong}, , len(labels) = {len_labels}, last_label = {last_label}, TBlocks.shape = {self.TBlocks.shape}")
-            self.neigh.fit(self.TBlocks, self.labels) ## TODO: Faster way than rebuilding whole nearest neighbor index?
+            if len_labels > 0:
+                self.neigh.fit(self.TBlocks, self.labels) ## TODO: Faster way than rebuilding whole nearest neighbor index?
 
     def delete_song(self, s3_key: str):
         """
@@ -122,10 +123,27 @@ class VersionIDUser:
             if self.is_recording:
                 raise Exception("Should not be deleting songs while live recording is happening")
             isong, idxsong = self.get_song_offset(s3_key)
+            
+            # Check if song exists in songs list but has no embeddings yet
+            if isong == -1:
+                # Try to find song without embeddings
+                for i, s in enumerate(self.songs):
+                    if s.s3_key == s3_key:
+                        isong = i
+                        break
+            
             if isong > -1:
-                self.remove_song_at_offset(isong, idxsong)
+                if idxsong > -1:
+                    # Song has embeddings, remove normally
+                    self.remove_song_at_offset(isong, idxsong)
+                else:
+                    # Song exists but has no embeddings yet, just remove from songs list
+                    song = self.songs[isong]
+                    self.songs = self.songs[0:isong] + self.songs[isong+1:]
+                    logger.info(f"Removed song with file_name {song.file_name} (key {song.s3_key}) without embeddings from user {self.user_id}")
+                
                 len_labels = self.labels.size
-                last_label = self.labels[-1]
+                last_label = self.labels[-1] if len_labels > 0 else "N/A"
                 logger.info(f"Successfully removed song with key {s3_key}, len(labels) = {len_labels}, last_label = {last_label}")
             else:
                 logger.warning(f"Tried to remove song with key {s3_key} from database for user {self.user_id}, but it was not found")

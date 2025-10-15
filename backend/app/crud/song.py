@@ -2,6 +2,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import select, update, delete
 from typing import List, Optional
 from app.models.song import Song, SongStatus, CommercialReleaseStatus
+from app.models.manual_upload_song import ManualUploadSong
 from app.schemas.song import SongUploadRequest, SongMetadataUpdate
 from datetime import datetime, timezone, timedelta
 import logging
@@ -288,8 +289,18 @@ async def update_song_verification(
         return None
 
 async def delete_song(session: AsyncSession, song_id: str, user_id: str) -> bool:
-    """Delete a song"""
+    """Delete a song and its related manual upload song references"""
     try:
+        # First, delete any manual upload songs that reference this song
+        manual_upload_statement = delete(ManualUploadSong).where(
+            ManualUploadSong.original_song_id == song_id
+        )
+        manual_result = await session.exec(manual_upload_statement)
+        manual_rows_deleted = manual_result.rowcount if hasattr(manual_result, 'rowcount') else 0
+        if manual_rows_deleted:
+            logger.info(f"Deleted {manual_rows_deleted} manual upload song references for song {song_id}")
+        
+        # Now delete the song itself
         statement = delete(Song).where(Song.id == song_id, Song.user_id == user_id)
         result = await session.exec(statement)
         rows_deleted = result.rowcount if hasattr(result, 'rowcount') else None
