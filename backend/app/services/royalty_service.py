@@ -22,6 +22,10 @@ class RoyaltyCalculationService:
         """
         Retrieve tariff information for a specific country
         
+        Note: Multiple tariffs may exist per country (different tariff types, conditions).
+        This currently returns the first match. Future enhancement: Add logic to select
+        based on capacity, revenue, or tariff type.
+        
         Args:
             country: Country name or code
             
@@ -35,107 +39,153 @@ class RoyaltyCalculationService:
             
             if not tariff:
                 logger.warning(f"No tariff found for country: {country}")
+            else:
+                logger.info(f"Using tariff: {tariff.tariff_name} ({tariff.tariff_amount}%) for {country}")
             
             return tariff
         except Exception as e:
             logger.error(f"Error retrieving tariff for {country}: {e}")
             return None
     
-    def calculate_tariff_pool(
+    def calculate_gross_pool(
         self, 
         gross_ticket_sales: float, 
         additional_income: float, 
         tariff_rate: float
-    ) -> float:
+    ) -> Tuple[float, float]:
         """
-        Step 1: Calculate the tariff pool
-        Formula: Tariff_Pool = (Gross_Ticket_Sales + Additional_Income) * TARIFF[COUNTRY]
+        Step 1: Calculate the gross pool
+        Formula: Gross_Pool = (Gross_Ticket_Sales + Additional_Income) * Tariff_Rate
         
         Args:
             gross_ticket_sales: Total ticket sales revenue
             additional_income: Additional income (merchandise, etc.)
-            tariff_rate: Country-specific tariff rate (decimal)
+            tariff_rate: Country-specific tariff rate (as percentage, e.g., 4.20 for 4.20%)
             
         Returns:
-            Tariff pool amount
+            Tuple of (gross_revenue, gross_pool)
         """
         gross_revenue = gross_ticket_sales + additional_income
-        tariff_pool = gross_revenue * tariff_rate
+        # Convert percentage to decimal (e.g., 4.20% → 0.0420)
+        tariff_rate_decimal = tariff_rate / 100.0
+        gross_pool = gross_revenue * tariff_rate_decimal
         
-        logger.info(f"Tariff Pool Calculation: ({gross_ticket_sales} + {additional_income}) * {tariff_rate} = {tariff_pool}")
+        logger.info(f"Gross Pool Calculation: ({gross_ticket_sales} + {additional_income}) * {tariff_rate}% = {gross_pool}")
         
-        return tariff_pool
+        return gross_revenue, gross_pool
     
-    def calculate_net_pool(self, tariff_pool: float, admin_rate: float) -> Tuple[float, float]:
+    def calculate_net_pool(self, gross_pool: float, admin_fee: float) -> Tuple[float, float]:
         """
         Step 2: Calculate the net pool after admin fees
-        Formula: Net_Pool = Tariff_Pool * (1 - Admin_Fee[COUNTRY])
+        Formula: Net_Pool = Gross_Pool * (1 - Admin_Fee)
         
         Args:
-            tariff_pool: The tariff pool amount
-            admin_rate: Country-specific admin fee rate (decimal)
+            gross_pool: The gross pool amount
+            admin_fee: Country-specific admin fee (as percentage, e.g., 23.00 for 23%)
             
         Returns:
             Tuple of (net_pool, admin_fee_amount)
         """
-        admin_fee_amount = tariff_pool * admin_rate
-        net_pool = tariff_pool * (1 - admin_rate)
+        # Convert percentage to decimal (e.g., 23.00% → 0.23)
+        admin_fee_decimal = admin_fee / 100.0
+        admin_fee_amount = gross_pool * admin_fee_decimal
+        net_pool = gross_pool * (1 - admin_fee_decimal)
         
-        logger.info(f"Net Pool Calculation: {tariff_pool} * (1 - {admin_rate}) = {net_pool} (Admin Fee: {admin_fee_amount})")
+        logger.info(f"Net Pool Calculation: {gross_pool} * (1 - {admin_fee}%) = {net_pool} (Admin Fee Amount: {admin_fee_amount})")
         
         return net_pool, admin_fee_amount
     
-    def calculate_royalty_pool(
+    def calculate_adjusted_net_pool(
         self, 
         net_pool: float, 
         cultural_deduction: float
     ) -> Tuple[float, float]:
         """
-        Step 3: Calculate the royalty pool after cultural deductions
-        Formula: Royalty_Pool = Net_Pool * (1 - Cultural_Deduction[COUNTRY])
+        Step 3: Calculate the adjusted net pool after cultural deductions
+        Formula: Adjusted_Net_Pool = Net_Pool * (1 - Cultural_Deduction)
         
         Args:
             net_pool: The net pool amount
-            cultural_deduction: Country-specific cultural deduction rate (decimal)
+            cultural_deduction: Country-specific cultural deduction rate (as percentage, e.g., 10.00 for 10%)
             
         Returns:
-            Tuple of (royalty_pool, cultural_deduction_amount)
+            Tuple of (adjusted_net_pool, cultural_deduction_amount)
         """
-        cultural_deduction_amount = net_pool * cultural_deduction
-        royalty_pool = net_pool * (1 - cultural_deduction)
+        # Convert percentage to decimal (e.g., 10.00% → 0.10)
+        cultural_deduction_decimal = cultural_deduction / 100.0
+        cultural_deduction_amount = net_pool * cultural_deduction_decimal
+        adjusted_net_pool = net_pool * (1 - cultural_deduction_decimal)
         
-        logger.info(f"Royalty Pool Calculation: {net_pool} * (1 - {cultural_deduction}) = {royalty_pool} (Cultural Deduction: {cultural_deduction_amount})")
+        logger.info(f"Adjusted Net Pool Calculation: {net_pool} * (1 - {cultural_deduction}%) = {adjusted_net_pool} (Cultural Deduction: {cultural_deduction_amount})")
         
-        return royalty_pool, cultural_deduction_amount
+        return adjusted_net_pool, cultural_deduction_amount
     
-    def calculate_royalty_per_song(self, royalty_pool: float, songs_count: int) -> float:
+    def calculate_artist_share(
+        self, 
+        adjusted_net_pool: float, 
+        show_type: str,
+        headliner_percentage: float,
+        support_percentage: float
+    ) -> float:
         """
-        Step 4: Calculate royalty per song
-        Formula: Royalty_Per_Song = Royalty_Pool / Count_of_Songs_Identified
+        Step 4: Calculate artist share based on show type
+        Formula: Artist_Share = Adjusted_Net_Pool * (Headliner% or Support%)
         
         Args:
-            royalty_pool: The total royalty pool
+            adjusted_net_pool: The adjusted net pool amount
+            show_type: Show type ("HEADLINE" or "SUPPORT")
+            headliner_percentage: Headliner percentage from tariff (e.g., 80.00 for 80%)
+            support_percentage: Support percentage from tariff (e.g., 20.00 for 20%)
+            
+        Returns:
+            Artist share amount
+        """
+        # Determine which percentage to use
+        if show_type.upper() == "HEADLINE":
+            artist_percentage = headliner_percentage
+        elif show_type.upper() == "SUPPORT":
+            artist_percentage = support_percentage
+        else:
+            logger.warning(f"Unknown show type: {show_type}. Defaulting to HEADLINE.")
+            artist_percentage = headliner_percentage
+        
+        # Convert percentage to decimal (e.g., 80.00% → 0.80)
+        artist_percentage_decimal = artist_percentage / 100.0
+        artist_share = adjusted_net_pool * artist_percentage_decimal
+        
+        logger.info(f"Artist Share Calculation: {adjusted_net_pool} * {artist_percentage}% ({show_type}) = {artist_share}")
+        
+        return artist_share
+    
+    def calculate_payment_per_song(self, artist_share: float, songs_count: int) -> float:
+        """
+        Step 5: Calculate payment per song
+        Formula: Payment_Per_Song = Artist_Share / Count_of_Songs
+        
+        Args:
+            artist_share: The artist's share of royalties
             songs_count: Number of songs performed
             
         Returns:
-            Royalty amount per song
+            Payment amount per song
         """
         if songs_count <= 0:
             logger.warning("Songs count must be greater than 0")
             return 0.0
         
-        royalty_per_song = royalty_pool / songs_count
+        payment_per_song = artist_share / songs_count
         
-        logger.info(f"Royalty Per Song: {royalty_pool} / {songs_count} = {royalty_per_song}")
+        logger.info(f"Payment Per Song: {artist_share} / {songs_count} = {payment_per_song}")
         
-        return royalty_per_song
+        return payment_per_song
     
     async def calculate_performance_royalty(
         self,
         gross_ticket_sales: float,
         additional_income: float,
         country: str,
-        songs_count: int
+        songs_count: int,
+        show_type: str = "HEADLINE"
     ) -> Optional[RoyaltyBreakdown]:
         """
         Complete royalty calculation for a performance
@@ -145,49 +195,72 @@ class RoyaltyCalculationService:
             additional_income: Additional income
             country: Country where performance took place
             songs_count: Number of songs performed
+            show_type: Show type ("HEADLINE" or "SUPPORT")
             
         Returns:
             RoyaltyBreakdown with detailed calculation or None if tariff not found
         """
-        # Get country tariff
+        # Get country tariff (for now, just get the first one - can be enhanced later)
         tariff = await self.get_country_tariff(country)
         if not tariff:
             logger.error(f"Cannot calculate royalty: No tariff data for country {country}")
             return None
         
-        logger.info(f"Calculating royalty for {country}: Gross=${gross_ticket_sales}, Additional=${additional_income}, Songs={songs_count}")
+        logger.info(f"Calculating royalty for {country} ({show_type}): Gross=${gross_ticket_sales}, Additional=${additional_income}, Songs={songs_count}")
         
-        # Step 1: Calculate tariff pool
-        gross_revenue = gross_ticket_sales + additional_income
-        tariff_pool = self.calculate_tariff_pool(gross_ticket_sales, additional_income, tariff.tariff_rate)
+        # Step 1: Calculate gross pool
+        gross_revenue, gross_pool = self.calculate_gross_pool(
+            gross_ticket_sales, 
+            additional_income, 
+            float(tariff.tariff_amount)
+        )
         
         # Apply maximum charge cap if applicable
-        if tariff.maximum_charge and tariff_pool > tariff.maximum_charge:
-            logger.info(f"⚠️ Tariff Pool ${tariff_pool} exceeds maximum charge ${tariff.maximum_charge}. Applying cap.")
-            tariff_pool = tariff.maximum_charge
+        if tariff.max_admin_charge:
+            try:
+                max_charge = float(tariff.max_admin_charge)
+                if gross_pool > max_charge:
+                    logger.info(f"⚠️ Gross Pool ${gross_pool} exceeds maximum charge ${max_charge}. Applying cap.")
+                    gross_pool = max_charge
+            except (ValueError, TypeError):
+                pass  # max_admin_charge might not be a number
         
         # Step 2: Calculate net pool (after admin fees)
-        net_pool, admin_fee_amount = self.calculate_net_pool(tariff_pool, tariff.admin_rate)
+        net_pool, admin_fee_amount = self.calculate_net_pool(
+            gross_pool, 
+            float(tariff.pro_admin_fee)
+        )
         
-        # Step 3: Calculate royalty pool (after cultural deductions)
-        royalty_pool, cultural_deduction_amount = self.calculate_royalty_pool(net_pool, tariff.cultural_deduction)
+        # Step 3: Calculate adjusted net pool (after cultural deductions)
+        adjusted_net_pool, cultural_deduction_amount = self.calculate_adjusted_net_pool(
+            net_pool, 
+            float(tariff.cultural_deduction)
+        )
         
-        # Step 4: Calculate royalty per song
-        royalty_per_song = self.calculate_royalty_per_song(royalty_pool, songs_count)
+        # Step 4: Calculate artist share based on show type
+        artist_share = self.calculate_artist_share(
+            adjusted_net_pool,
+            show_type,
+            float(tariff.headliner),
+            float(tariff.support)
+        )
+        
+        # Step 5: Calculate payment per song
+        payment_per_song = self.calculate_payment_per_song(artist_share, songs_count)
         
         # Create breakdown
         breakdown = RoyaltyBreakdown(
             gross_revenue=gross_revenue,
-            tariff_pool=tariff_pool,
+            tariff_pool=gross_pool,
             admin_fee_amount=admin_fee_amount,
             net_pool=net_pool,
             cultural_deduction_amount=cultural_deduction_amount,
-            royalty_pool=royalty_pool,
+            royalty_pool=artist_share,  # Artist share is the final royalty pool for the artist
             songs_count=songs_count,
-            royalty_per_song=royalty_per_song
+            royalty_per_song=payment_per_song
         )
         
-        logger.info(f"Final Royalty Calculation Complete: {royalty_pool} total, {royalty_per_song} per song")
+        logger.info(f"Final Royalty Calculation Complete: {artist_share} artist share, {payment_per_song} per song")
         
         return breakdown
     
@@ -219,33 +292,54 @@ def quick_royalty_calculation(
     gross_ticket_sales: float,
     additional_income: float,
     tariff_rate: float,
-    admin_rate: float,
+    admin_fee: float,
     cultural_deduction: float,
+    artist_percentage: float,
     songs_count: int
 ) -> Dict[str, float]:
     """
     Quick royalty calculation without database lookup
     Useful for estimates or when tariff data is already known
     
+    Args:
+        gross_ticket_sales: Total ticket sales
+        additional_income: Additional income
+        tariff_rate: Tariff rate as percentage (e.g., 4.20 for 4.20%)
+        admin_fee: Admin fee as percentage (e.g., 23.00 for 23%)
+        cultural_deduction: Cultural deduction as percentage (e.g., 10.00 for 10%)
+        artist_percentage: Artist share percentage (e.g., 80.00 for 80% headliner)
+        songs_count: Number of songs
+    
     Returns:
         Dictionary with calculation breakdown
     """
+    # Step 1: Gross Pool
     gross_revenue = gross_ticket_sales + additional_income
-    tariff_pool = gross_revenue * tariff_rate
-    admin_fee = tariff_pool * admin_rate
-    net_pool = tariff_pool - admin_fee
-    cultural_deduction_amount = net_pool * cultural_deduction
-    royalty_pool = net_pool - cultural_deduction_amount
-    royalty_per_song = royalty_pool / songs_count if songs_count > 0 else 0
+    gross_pool = gross_revenue * (tariff_rate / 100.0)
+    
+    # Step 2: Net Pool
+    admin_fee_amount = gross_pool * (admin_fee / 100.0)
+    net_pool = gross_pool - admin_fee_amount
+    
+    # Step 3: Adjusted Net Pool
+    cultural_deduction_amount = net_pool * (cultural_deduction / 100.0)
+    adjusted_net_pool = net_pool - cultural_deduction_amount
+    
+    # Step 4: Artist Share
+    artist_share = adjusted_net_pool * (artist_percentage / 100.0)
+    
+    # Step 5: Payment Per Song
+    payment_per_song = artist_share / songs_count if songs_count > 0 else 0
     
     return {
         "gross_revenue": gross_revenue,
-        "tariff_pool": tariff_pool,
-        "admin_fee": admin_fee,
+        "gross_pool": gross_pool,
+        "admin_fee_amount": admin_fee_amount,
         "net_pool": net_pool,
         "cultural_deduction_amount": cultural_deduction_amount,
-        "royalty_pool": royalty_pool,
+        "adjusted_net_pool": adjusted_net_pool,
+        "artist_share": artist_share,
         "songs_count": songs_count,
-        "royalty_per_song": royalty_per_song
+        "payment_per_song": payment_per_song
     }
 

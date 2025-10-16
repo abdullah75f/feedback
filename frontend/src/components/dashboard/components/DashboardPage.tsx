@@ -336,7 +336,7 @@ export const DashboardPage = () => {
                           <div className="absolute top-2 left-1/2 transform -translate-x-1/2 bg-gray-100 text-gray-900 px-2 py-1.5 rounded text-[10px] md:text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 shadow-md border">
                             <div className="text-center">
                               <div className="font-medium">{data.month}</div>
-                              <div className="text-gray-600">Royalties {Math.round(data.amount)}</div>
+                              <div className="text-gray-600">Royalties £{data.amount.toFixed(2)}</div>
                             </div>
                           </div>
                         </div>
