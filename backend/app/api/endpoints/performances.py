@@ -108,7 +108,9 @@ async def get_performance_history(
                 gross_ticket_sales=perf.gross_ticket_sales or 0.0,
                 additional_income=perf.additional_income or 0.0,
                 country=perf.country or "United Kingdom",
-                songs_count=perf.number_of_works or 1
+                songs_count=perf.number_of_works or 1,
+                show_type=perf.show_type.value if hasattr(perf.show_type, 'value') else str(perf.show_type),
+                user_pro=current_user.collection_society if hasattr(current_user, 'collection_society') else None
             )
             
             perf_royalty = breakdown.royalty_pool if breakdown else 0.0
@@ -232,6 +234,7 @@ async def get_performance_history(
                 "date": perf.performance_date.strftime("%a, %b %d, %Y"),
                 "venue_name": perf.venue_name,
                 "location": f"{perf.venue_address.split(',')[-1].strip() if ',' in perf.venue_address else perf.country or 'Unknown'}",
+                "country": perf.country or "Unknown",
                 "songs_count": songs_count,
                 "total_royalty": perf_royalty,
                 "songs": song_details

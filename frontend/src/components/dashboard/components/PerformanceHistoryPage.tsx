@@ -25,6 +25,7 @@ interface PerformanceData {
   date: string;
   venue_name: string;
   location: string;
+  country: string;
   songs_count: number;
   total_royalty: number;
   songs: SongDetail[];
@@ -154,9 +155,9 @@ export const PerformanceHistoryPage = () => {
         
         {/* User Info and Menu */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex flex-col text-right">
-            <p className="text-xs sm:text-sm font-semibold text-gray-900">{userInfo.fullName}</p>
-            <p className="text-xs text-gray-500">IPI: {userInfo.ipi}</p>
+          <div className="flex flex-col text-right max-w-[120px] sm:max-w-none">
+            <p className="text-xs sm:text-sm font-semibold text-gray-900 truncate">{userInfo.fullName}</p>
+            <p className="text-[10px] sm:text-xs text-gray-500 truncate whitespace-nowrap">IPI: {userInfo.ipi}</p>
           </div>
           
           {/* User Menu */}
@@ -330,13 +331,14 @@ export const PerformanceHistoryPage = () => {
             ) : (
               performances.map((performance) => (
                 <div key={performance.id}>
-                  {/* Performance Row */}
+                  {/* Performance Row - Mobile First */}
                   <div
                     onClick={() => togglePerformance(performance.id)}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 hover:bg-gray-50 cursor-pointer transition-colors gap-3"
+                    className="p-3 sm:p-4 hover:bg-gray-50 cursor-pointer transition-colors"
                   >
-                    <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
-                      <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
+                    <div className="flex items-start gap-2 sm:gap-4">
+                      {/* Expand Button */}
+                      <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0 pt-1">
                         <svg
                           className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform ${expandedPerformance === performance.id ? 'rotate-90' : ''}`}
                           fill="none"
@@ -346,28 +348,57 @@ export const PerformanceHistoryPage = () => {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                         </svg>
                       </button>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                          <span className="text-sm sm:text-base font-medium text-gray-900">{performance.date}</span>
+                      
+                      {/* Content - Stack on Mobile, Grid on Desktop */}
+                      <div className="flex-1 min-w-0">
+                        {/* Mobile: Vertical Stack */}
+                        <div className="flex flex-col gap-2 sm:hidden">
+                          {/* Date */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <span className="text-sm font-medium text-gray-900">{performance.date}</span>
+                          </div>
+                          {/* Venue */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-purple-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            <span className="text-sm text-gray-700 truncate">{performance.venue_name}</span>
+                          </div>
+                          {/* Country */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-sm text-gray-700">{performance.country}</span>
+                          </div>
                         </div>
-                        <span className="text-sm sm:text-base text-gray-700 truncate">{performance.venue_name}</span>
-                        <span className="text-xs sm:text-sm text-gray-500 truncate">{performance.location}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6">
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-                        </svg>
-                        <span className="text-xs sm:text-sm text-gray-600">{performance.songs_count} songs</span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-xs text-gray-500">Your Share</div>
-                        <div className="text-base sm:text-lg font-semibold text-green-600">
-                          £{performance.total_royalty.toFixed(2)}
+                        
+                        {/* Desktop: Grid Layout */}
+                        <div className="hidden sm:grid sm:grid-cols-3 gap-4 lg:gap-6">
+                          {/* Date */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-5 h-5 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <span className="text-base font-medium text-gray-900">{performance.date}</span>
+                          </div>
+                          {/* Venue */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-5 h-5 text-purple-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            <span className="text-base text-gray-700 truncate">{performance.venue_name}</span>
+                          </div>
+                          {/* Country */}
+                          <div className="flex items-center gap-2">
+                            <svg className="w-5 h-5 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-base text-gray-700">{performance.country}</span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -375,66 +406,93 @@ export const PerformanceHistoryPage = () => {
 
                   {/* Expanded Songs List */}
                   {expandedPerformance === performance.id && (
-                    <div className="bg-gray-50 px-2 sm:px-4 py-2">
+                    <div className="bg-gray-50 px-3 sm:px-6 py-3 sm:py-4">
+                      <div className="mb-3 text-xs sm:text-sm font-semibold text-gray-600 uppercase tracking-wide">
+                        Songs ({performance.songs_count})
+                      </div>
                       {performance.songs.map((song) => (
-                        <div key={song.id} className="mb-2">
-                          {/* Song Row */}
+                        <div key={song.id} className="mb-2 last:mb-0">
+                          {/* Song Row - Mobile First */}
                           <div
                             onClick={() => toggleSong(song.id)}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-2 sm:p-3 bg-white rounded-lg hover:bg-gray-100 cursor-pointer transition-colors gap-2"
+                            className="bg-white rounded-lg hover:bg-gray-100 cursor-pointer transition-colors overflow-hidden"
                           >
-                            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-                              <button className="text-gray-400 hover:text-gray-600 flex-shrink-0">
-                                <svg
-                                  className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${expandedSong === song.id ? 'rotate-90' : ''}`}
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                            <div className="p-3 sm:p-4">
+                              <div className="flex items-start gap-2 sm:gap-3">
+                                {/* Expand Button */}
+                                <button className="text-gray-400 hover:text-gray-600 flex-shrink-0 pt-1">
+                                  <svg
+                                    className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${expandedSong === song.id ? 'rotate-90' : ''}`}
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                  </svg>
+                                </button>
+                                
+                                {/* Song Icon */}
+                                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                                 </svg>
-                              </button>
-                              <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-                              </svg>
-                              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 flex-1 min-w-0">
-                                <span className="text-sm sm:text-base font-medium text-gray-900 truncate">{song.title}</span>
-                                <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-gray-500">
-                                  <span>ISWC: {song.iswc || 'N/A'}</span>
-                                  {song.duration && (
-                                    <>
-                                      <span className="hidden sm:inline">•</span>
-                                      <span>Duration: {song.duration}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="text-xs sm:text-sm text-gray-600 pl-9 sm:pl-0">{song.performances_count} performance</div>
-                          </div>
-
-                          {/* Expanded Writer & Publisher Splits */}
-                          {expandedSong === song.id && song.splits && song.splits.length > 0 && (
-                            <div className="mt-2 ml-6 sm:ml-12 p-3 sm:p-4 bg-white rounded-lg border border-gray-200">
-                              <h4 className="text-xs sm:text-sm font-semibold text-gray-700 mb-2 sm:mb-3 uppercase tracking-wide">
-                                Writer & Publisher Splits
-                              </h4>
-                              <div className="space-y-2">
-                                {song.splits.map((split, index) => (
-                                  <div key={index} className="flex flex-col sm:flex-row sm:items-center justify-between p-2 hover:bg-gray-50 rounded gap-2">
-                                    <div className="flex items-center gap-2 sm:gap-3">
-                                      <div className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full flex-shrink-0 ${split.role === 'Writer' ? 'bg-blue-500' : 'bg-green-500'}`}></div>
-                                      <span className="text-sm sm:text-base font-medium text-gray-900">{split.name}</span>
-                                      <span className="text-xs sm:text-sm text-gray-500">{split.role}</span>
-                                    </div>
-                                    <div className="flex items-center gap-3 sm:gap-4 pl-5 sm:pl-0">
-                                      <span className="text-xs sm:text-sm font-medium text-gray-700">{split.percentage}%</span>
-                                      <span className="text-sm sm:text-base font-semibold text-green-600 min-w-[80px] sm:min-w-[100px] text-right">
-                                        £{split.amount.toFixed(2)}
+                                
+                                {/* Song Info */}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4">
+                                    <span className="text-sm sm:text-base font-medium text-gray-900 truncate">{song.title}</span>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs text-gray-500">Payment:</span>
+                                      <span className="text-sm sm:text-base font-semibold text-green-600 whitespace-nowrap">
+                                        £{song.royalty_amount.toFixed(2)}
                                       </span>
                                     </div>
                                   </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Expanded Writer & Publisher Splits */}
+                          {expandedSong === song.id && (
+                            <div className="mt-2 ml-5 sm:ml-12 mr-0 sm:mr-0 p-3 sm:p-4 bg-white rounded-lg border border-gray-200 shadow-sm">
+                              <h4 className="text-xs sm:text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wide">
+                                Writer & Publisher Splits
+                              </h4>
+                              <div className="space-y-2">
+                                {/* Placeholder splits with "X" values */}
+                                {[
+                                  { name: 'Writer 1', role: 'Writer' },
+                                  { name: 'Writer 2', role: 'Writer' },
+                                  { name: 'Publisher 1', role: 'Publisher' }
+                                ].map((split, index) => (
+                                  <div key={index} className="p-2 sm:p-3 hover:bg-gray-50 rounded transition-colors">
+                                    <div className="flex items-start sm:items-center justify-between gap-3">
+                                      {/* Left Side - Name & Role */}
+                                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                                        <div className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full flex-shrink-0 ${split.role === 'Writer' ? 'bg-blue-500' : 'bg-green-500'}`}></div>
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
+                                          <span className="text-sm sm:text-base font-medium text-gray-900 truncate">{split.name}</span>
+                                          <span className="text-xs text-gray-500">({split.role})</span>
+                                        </div>
+                                      </div>
+                                      {/* Right Side - Percentage & Amount */}
+                                      <div className="flex items-center gap-3 flex-shrink-0">
+                                        <span className="text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 px-2 py-1 rounded">X%</span>
+                                        <span className="text-sm sm:text-base font-semibold text-gray-400 min-w-[60px] text-right">
+                                          £X
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
                                 ))}
+                              </div>
+                              <div className="mt-3 pt-3 border-t border-gray-200">
+                                <p className="text-xs text-gray-500 italic flex items-start gap-2">
+                                  <svg className="w-3 h-3 sm:w-4 sm:h-4 text-gray-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                  </svg>
+                                  <span>Split data will be available once connected to your PRO</span>
+                                </p>
                               </div>
                             </div>
                           )}
