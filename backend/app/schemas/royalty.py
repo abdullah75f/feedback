@@ -50,6 +50,7 @@ class RoyaltyBreakdown(BaseModel):
     tariff_pool: float
     admin_fee_amount: float
     net_pool: float
+    international_admin_fee_amount: float  # International admin fee (cross-PRO)
     cultural_deduction_amount: float
     royalty_pool: float
     songs_count: int

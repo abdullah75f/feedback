@@ -396,27 +396,55 @@ export const DashboardPage = () => {
                 <div className="space-y-3 md:space-y-4">
                   {/* Donut Chart - Mobile Optimized */}
                   <div className="flex justify-center mb-3 md:mb-4">
-                    <div className="relative w-32 h-32 md:w-40 md:h-40">
+                    <div className="relative w-32 h-32 md:w-40 md:h-40 group">
                       <svg viewBox="0 0 100 100" className="transform -rotate-90">
                         {royalties_by_territory.slice(0, 3).map((territory, index) => {
                           const colors = ['#8B5CF6', '#06B6D4', '#10B981'];
-                          const startAngle = royalties_by_territory.slice(0, index).reduce((acc, t) => acc + (t.percentage * 3.6), 0);
-                          const angle = territory.percentage * 3.6;
+                          const radius = 40;
+                          const circumference = 2 * Math.PI * radius; // 251.33
+                          
+                          // Calculate the length of this segment based on percentage
+                          const segmentLength = (territory.percentage / 100) * circumference;
+                          
+                          // Calculate offset (sum of all previous segments)
+                          const offset = royalties_by_territory
+                            .slice(0, index)
+                            .reduce((acc, t) => acc + (t.percentage / 100) * circumference, 0);
+                          
                           return (
-                            <circle
-                              key={index}
-                              cx="50"
-                              cy="50"
-                              r="40"
-                              fill="none"
-                              stroke={colors[index]}
-                              strokeWidth="20"
-                              strokeDasharray={`${angle} ${360 - angle}`}
-                              strokeDashoffset={-startAngle}
-                            />
+                            <g key={index} className="cursor-pointer group/segment">
+                              <title>{`${territory.territory}: £${territory.amount.toLocaleString()} (${territory.percentage.toFixed(1)}%)`}</title>
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r={radius}
+                                fill="none"
+                                stroke={colors[index]}
+                                strokeWidth="20"
+                                strokeDasharray={`${segmentLength} ${circumference}`}
+                                strokeDashoffset={-offset}
+                                className="transition-all duration-200 group-hover/segment:stroke-[22] group-hover/segment:opacity-90"
+                                style={{ filter: 'drop-shadow(0 0 0 transparent)' }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.filter = 'drop-shadow(0 0 4px rgba(0,0,0,0.3))';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.filter = 'drop-shadow(0 0 0 transparent)';
+                                }}
+                              />
+                            </g>
                           );
                         })}
                       </svg>
+                      {/* Center label */}
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <div className="text-center">
+                          <p className="text-xs md:text-sm font-bold text-gray-700">Total</p>
+                          <p className="text-sm md:text-base font-semibold text-gray-900">
+                            £{royalties_by_territory.reduce((sum, t) => sum + t.amount, 0).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   {royalties_by_territory.slice(0, 5).map((territory, index) => {

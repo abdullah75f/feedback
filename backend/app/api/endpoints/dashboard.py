@@ -83,7 +83,8 @@ async def get_dashboard_stats(
                 additional_income=performance.additional_income or 0.0,
                 country=performance.country or "Unknown",
                 songs_count=performance.number_of_works or 1,
-                show_type=performance.show_type.value if hasattr(performance.show_type, 'value') else str(performance.show_type)
+                show_type=performance.show_type.value if hasattr(performance.show_type, 'value') else str(performance.show_type),
+                user_pro=current_user.collection_society if hasattr(current_user, 'collection_society') else None
             )
             
             if breakdown:
