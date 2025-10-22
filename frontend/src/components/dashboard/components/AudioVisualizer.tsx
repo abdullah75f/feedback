@@ -76,18 +76,7 @@ export const LiveAudioVisualizer = ({ isRecording, isPaused = false }: { isRecor
                 <div className="text-xs text-gray-500 mt-1">Tap the mic to start</div>
               </div>
             </div>
-            {/* Gentle hint arrow toward mic (desktop) */}
-            <svg
-              className="hidden md:block absolute bottom-6 right-24 text-emerald-500/70"
-              width="56"
-              height="56"
-              viewBox="0 0 56 56"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path d="M6 42c10-10 22-12 34-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              <path d="M39 34l4 6-7 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+            
           </>
         )}
       </div>
