@@ -1,6 +1,6 @@
 # Feedback
 
-A song identification and performance monitoring application with React frontend and FastAPI backend. Feedback
+A song identification and performance monitoring application with React frontend and FastAPI backend. Feedback 
 
 ## Quick Start
 
